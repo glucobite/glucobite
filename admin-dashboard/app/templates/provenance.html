@@ -1,0 +1,18 @@
+{% extends "base.html" %}{% from "macros.html" import source_state, metric_row, local_time %}
+{% block title %}Provenance · GlucoBite Dohled{% endblock %}{% block content %}
+<section class="page-heading"><p class="eyebrow">Provenance</p><h1>Stav a časová relevance</h1><p>Živý runtime má přednost a zastaralé informace zůstávají označené jako zastaralé.</p></section>
+{{ source_state(sources.overview, 'Runtime overview') }}
+<section class="panel"><div class="section-title"><div><p class="eyebrow">Původ dat</p><h2>🧬 Metadata odpovědi</h2></div></div><div class="metric-table">
+{{ metric_row('📐 Verze API','schema_version',sources.overview.schema_version,'Verze rozhraní dat, například admin-dashboard-api-v1.') }}
+{{ metric_row('🧬 Typ zdroje','source_kind',sources.overview.source_kind,'Runtime jsou živá data; artifact je soubor a document dokument.') }}
+{{ metric_row('🕘 Vytvořeno backendem','generated_at',local_time(sources.overview.generated_at),'Čas, kdy backend odpověď vytvořil. Zobrazeno v Europe/Prague; původní UTC je v tooltipu.') }}
+{{ metric_row('🕘 Platné k','as_of',local_time(sources.overview.as_of),'Čas, ke kterému hodnoty skutečně platí. Zobrazeno v Europe/Prague; původní UTC je v tooltipu.') }}
+{{ metric_row('🌡️ Čerstvost','freshness',sources.overview.freshness,'Fresh znamená čerstvé, aging stárnoucí a stale zastaralé.') }}
+{{ metric_row('🕘 Staženo dashboardem','fetched_at',local_time(fetched_at),'Čas, kdy dashboard odpověď načetl. Zobrazeno v Europe/Prague; původní UTC je v tooltipu.') }}
+</div></section>
+<section class="panel prose-panel"><h2>Jak čteme časovou relevanci</h2><ol><li>živý runtime kontrakt,</li><li>aktuální kód,</li><li>ověřený artefakt,</li><li>datovaný dokument.</li></ol><p>Timeout, chyba, neznámé schéma nebo překročené stáří jsou fail-closed — nikdy falešné OK.</p></section>
+{% endblock %}
+
+<!-- EOF buffer for OneDrive integrity. -->
+<!-- .............................................. -->
+<!-- .............................................. -->

@@ -1,0 +1,61 @@
+{% extends "base.html" %}{% from "macros.html" import source_state, unavailable, metric_row, empty_state, local_time %}
+{% block title %}Chyby appky · GlucoBite Dohled{% endblock %}{% block content %}
+<section class="page-heading"><p class="eyebrow">Chyby aplikace a serveru</p><h1>Co se nejčastěji rozbíjí</h1><p>Technický agregát. Žádný volný text, žádné zdravotní údaje, žádná identifikace uživatele. Sbírá se ze <strong>dvou kanálů</strong>: mobil (opt-in, souhlas <code>analytics_diagnostics</code>) a server (provozní log, bez souhlasu a bez vazby na uživatele).</p></section>
+{{ source_state(sources.errors, 'Diagnostika chyb') }}{{ unavailable(sources.errors) }}
+{% set data = sources.errors.data or {} %}
+{% set channels = data.channels or {} %}
+{% set mobile = channels.mobile or {} %}
+{% set server = channels.server or {} %}
+{% set pipeline = server.pipeline or {} %}
+{% if not data %}{{ empty_state(sources.errors.state or 'unknown', 'Diagnostiku chyb se nepodařilo načíst', 'Neznámý stav se nekreslí jako nula ani jako OK.') }}
+{% else %}
+
+{# ── Stav OBOU kanálů zvlášť. Prázdno u každého znamená něco jiného, takže se
+     nesmí slít do jednoho čísla ani do jedné zelené. ─────────────────────── #}
+<section class="panel"><div class="section-title"><div><p class="eyebrow">Období {{ data.window }}</p><h2>📡 Odkud chyby chodí</h2></div><nav class="window-switch" aria-label="Okno diagnostiky chyb"><a href="/errors?window=7d"{% if history_window == '7d' %} aria-current="page"{% endif %}>7 dní</a><a href="/errors?window=30d"{% if history_window == '30d' %} aria-current="page"{% endif %}>30 dní</a><a href="/errors?window=90d"{% if history_window == '90d' %} aria-current="page"{% endif %}>90 dní</a></nav></div>
+<div class="metric-table">
+  {{ metric_row('📱 Mobil (opt-in)', 'channels.mobile', (mobile.events if mobile.events is not none else '—') ~ '× · záznamů ' ~ (mobile.rows if mobile.rows is not none else '—'), 'Chyby z telefonu. Sbírají se JEN se souhlasem analytics_diagnostics (fail-closed). Prázdno tedy může znamenat „nikdo souhlas nedal“ i „nic se nerozbilo“ — a protože to nejde odlišit, nikdy se nekreslí jako „vše v pořádku“.', mobile.state) }}
+  {{ metric_row('🖥️ Server (provozní log)', 'channels.server', (server.events if server.events is not none else '—') ~ '× · záznamů ' ~ (server.rows if server.rows is not none else '—'), 'Neošetřené výjimky (500), logger.error a selhání schedulerů/pollerů. Bez souhlasu a bez jakékoli vazby na osobu (serverový řádek uživatele nemá) — je to provozní log správce infrastruktury, ne uživatelova diagnostika. Stav se odvozuje ze živosti sběrače, ne z počtu řádků.', server.state) }}
+  {{ metric_row('🫀 Sběrač serverových chyb', 'channels.server.pipeline.state', pipeline.state or '—', 'POZITIVNÍ DETEKCE: „alive“ = smyčka se v poslední době opravdu protočila, takže nula chyb je poctivá nula. „stalled“/„unknown“ = nevíme, jestli se něco neztrácí — nula pak NIC neznamená. Bez téhle metriky vypadá mrtvý sběrač úplně stejně jako klidný provoz.', server.state) }}
+</div>
+<div class="metric-table">
+  {{ metric_row('🧮 Zachyceno / zapsáno / zahozeno', 'pipeline', (pipeline.captured if pipeline.captured is not none else '—') ~ ' / ' ~ (pipeline.written if pipeline.written is not none else '—') ~ ' / ' ~ (pipeline.dropped if pipeline.dropped is not none else '—'), 'Zachyceno = kolik chyb prošlo logem od startu procesu. Zapsáno = kolik jich dosedlo do DB. Zahozeno = kolik se nevešlo do stropu paměťového bufferu (ochrana proti zacyklené chybě). Zahozeno > 0 znamená, že čísla v tabulkách níž jsou spodní odhad.') }}
+  {% if pipeline.noise_filtered is not none %}{% set rules = pipeline.noise_filter_rules or {} %}{% set rule_text = [] %}{% for rule_id, hits in rules.items() %}{% set _ = rule_text.append(rule_id ~ ' ×' ~ hits) %}{% endfor %}
+  {{ metric_row('🔇 Jmenovitě nesbíráno', 'pipeline.noise_filtered', (pipeline.noise_filtered ~ '×' ~ (' · ' ~ rule_text|join(', ') if rule_text else '')), 'Kolik řádků jsme ZÁMĚRNĚ nesebrali — jmenovité filtry na očekávaný provoz, který se hlásí jako chyba (dnes jediný: neškodná hláška passlib × bcrypt při startu). Chybový log je měřidlo: když do něj teče očekávaný provoz, přestane měřit. Filtr je vázaný na konkrétní logger A konkrétní text, takže jinou chybu téhož druhu nespolkne — a počítá se, aby sám nebyl tichou dírou.') }}{% endif %}
+  {{ metric_row('⏱️ Poslední zápis sběrače', 'pipeline.last_flush_at', local_time(pipeline.last_flush_at), 'Kdy naposledy proběhlo vyprázdnění bufferu do databáze. Čísla se resetují restartem backendu — jsou to procesní čítače, ne historie.') }}
+  {% if pipeline.last_flush_error %}{{ metric_row('❌ Poslední chyba zápisu', 'pipeline.last_flush_error', pipeline.last_flush_error, 'Typ výjimky posledního neúspěšného zápisu telemetrie. Jen název třídy — žádný text, žádné hodnoty.', 'degraded') }}{% endif %}
+</div>
+{% if data.empty_but_instrumented %}<p class="note">Oba kanály prokazatelně měří a přesto je nula chyb. Tohle je jediný případ, kdy prázdno znamená „v pořádku“ — a i tak je to zelená s vysvětlením, ne mlčení.</p>{% endif %}
+{% if mobile.state == 'not_instrumented' %}<p class="note">Mobilní kanál nic nedodal. Neznamená to, že se v appce nic nerozbilo — znamená to, že to <strong>neměříme</strong> (souhlas <code>analytics_diagnostics</code> není udělený, nebo appka zatím nic neposlala).</p>{% endif %}
+{% if pipeline.state and pipeline.state not in ['alive', 'disabled'] %}<p class="note">⚠️ Sběrač serverových chyb není v pořádku (<code>{{ pipeline.state }}</code>). Dokud to platí, berte čísla níž jako <strong>neúplná</strong>.</p>{% endif %}
+</section>
+
+{% if data.total_rows %}
+<section class="panel"><div class="section-title"><div><p class="eyebrow">Období {{ data.window }}</p><h2>🐞 Souhrn (oba kanály)</h2></div></div>
+<div class="metric-table">
+  {{ metric_row('🐞 Výskytů celkem', 'total_events', data.total_events, 'Součet occurrence_count — kolikrát se chyba stala. Opakování slučuje mobil (a na serveru paměťový buffer), aby zacyklený retry nevyrobil tisíce řádků.') }}
+  {{ metric_row('🧾 Záznamů celkem', 'total_rows', data.total_rows, 'Počet uložených řádků app_error_log za období. Nižší než výskytů právě kvůli slučování.') }}
+</div></section>
+
+{% set server_slices = server.slices or {} %}
+{% set server_labels = {'kind': ('🧩 Server: podle typu chyby', 'Třída výjimky na backendu (AttributeError, TimeoutError…). Sem padá i tichá degradace reportu.'), 'screen': ('🧱 Server: podle modulu', 'Jméno loggeru — kde v backendu to vzniklo (routers.export_report, tasks.dexcom_sync). U mobilu má tenhle sloupec význam „obrazovka“, u serveru „modul“; je to táž otázka „kde“.'), 'endpoint': ('🌐 Server: podle endpointu', 'Šablona cesty bez ID a bez query. Vyplněné hlavně u neošetřených výjimek (500).')} %}
+{% for key in ['kind', 'screen', 'endpoint'] %}{% set rows = server_slices.get(key) or [] %}
+{% if rows %}<section class="panel"><div class="section-title"><div><p class="eyebrow">Top {{ rows | length }} · jen server</p><h2>{{ server_labels[key][0] }}</h2></div></div>
+<div class="metric-table">{% for item in rows %}{% set ev = server_event_label(item.key) %}{{ metric_row((ev[0] ~ ' · ' ~ item.key) if ev else item.key, 'channels.server.slices[' ~ key ~ ']', item.events ~ '× · záznamů ' ~ item.rows, ((ev[1] ~ ' ') if ev else '') ~ server_labels[key][1] ~ ' Naposledy: ' ~ (item.last_seen or '—') ~ '.') }}{% endfor %}</div></section>{% endif %}
+{% endfor %}
+
+{% set slice_labels = {'source': ('🔀 Podle zdroje', 'Mobil (flutter_error / http / background…) vs. server (server_exception / server_log / server_task). Serverové hodnoty nejsou v klientském allowlistu, takže se jimi mobil nemůže označit — filtr je důvěryhodný.'), 'platform': ('💻 Podle platformy', '„android“/„ios“ = telefon, „server“ = backend. Nejrychlejší hrubý filtr mobil vs. server.'), 'kind': ('🧩 Podle typu chyby', 'error_kind — třída výjimky nebo normalizovaný druh selhání. Nejrychlejší cesta k „co je rozbité“.'), 'endpoint': ('🌐 Podle endpointu', 'Šablona cesty bez ID a bez query. Sem padají HTTP 4xx/5xx z API vrstvy i serverové 500.'), 'screen': ('📱 Podle obrazovky / modulu', 'U mobilu slug obrazovky, u serveru jméno modulu. „—“ znamená, že místo nebylo známé (typicky background isolát).'), 'version': ('📦 Podle verze APK', 'Když se skupina objeví jen u jedné verze, rozbila to ta verze. Serverové řádky mají zvláštní kbelík „server“ — nemají APK.'), 'device': ('📲 Podle modelu telefonu', 'Výrobce a model (např. „samsung SM-S911B“) — kategorický údaj, který sdílí desetitisíce telefonů. Žádné ID zařízení se neposílá.'), 'manufacturer': ('🏭 Podle výrobce', 'Odpovídá na „padá to jen na Samsungu?“. Jedna značka nahoře = problém je v její nadstavbě, ne v appce obecně.'), 'os': ('🤖 Podle verze systému', 'Verze Androidu/iOS včetně SDK levelu. Odpovídá na „rozbilo se to od Androidu 15?“ — přesně tak nedávno zmizely noční alarmy.')} %}
+{% for key in ['source', 'platform', 'kind', 'endpoint', 'screen', 'version', 'device', 'manufacturer', 'os'] %}{% set rows = (data.slices or {}).get(key) or [] %}{# chybějící řez (starší backend) = prázdno, ne pád #}
+<section class="panel"><div class="section-title"><div><p class="eyebrow">Top {{ rows | length }}</p><h2>{{ slice_labels[key][0] }}</h2></div></div>
+{% if rows %}<div class="metric-table">{% for item in rows %}{% set spread = (' · modelů ' ~ item.device_variants) if (key in ['kind', 'endpoint', 'screen', 'version'] and item.device_variants) else '' %}{% set ev = server_event_label(item.key) if key == 'kind' else none %}{{ metric_row((ev[0] ~ ' · ' ~ item.key) if ev else item.key, 'slices[' ~ key ~ ']', item.events ~ '× · záznamů ' ~ item.rows ~ spread, ((ev[1] ~ ' ') if ev else '') ~ slice_labels[key][1] ~ ' Naposledy: ' ~ (item.last_seen or '—') ~ '.') }}{% endfor %}</div>
+{% else %}{{ empty_state('not_instrumented', 'Žádná data v tomto řezu', 'Backend za období nevrátil žádnou skupinu.') }}{% endif %}</section>
+{% endfor %}
+
+{% else %}{{ empty_state(sources.errors.state or 'not_instrumented', 'Za období nedorazil ani jeden záznam', 'Stav obou kanálů je v panelu výš — podle něj se pozná, jestli je to klid, nebo že se neměří. Prázdno se nikdy nekreslí jako „vše v pořádku“.') }}
+{% endif %}
+{% endif %}
+{% endblock %}
+
+<!-- EOF buffer for OneDrive integrity. -->
+<!-- .............................................. -->
+<!-- .............................................. -->

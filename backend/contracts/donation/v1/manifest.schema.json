@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://glucobite.app/contracts/donation/v1/manifest.schema.json",
+  "title": "GlucoBite donation manifest (manifest.json)",
+  "description": "Obsah balicku .gbdonation / .gbrevoke. Zadny skutecny cas vytvoreni. Vsechny casy jsou POSUNUTE o shift_days darce.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format", "format_version", "kind", "schema_sha256", "donation_id", "donor_id",
+    "package_seq", "period", "time", "categories_on", "categories_off", "counts",
+    "files", "withdrawal_proof", "recipients", "versions", "missing_is_not_zero",
+    "gb_meal_names"
+  ],
+  "properties": {
+    "format": {"const": "glucobite-donation"},
+    "format_version": {"type": "string", "pattern": "^1\\.[0-9]+\\.[0-9]+$"},
+    "kind": {"enum": ["data", "revocation"]},
+    "schema_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "donation_id": {"type": "string", "format": "uuid", "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"},
+    "donor_id": {"type": "string", "format": "uuid", "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"},
+    "package_seq": {"type": "integer", "minimum": 1},
+    "period": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["from", "to"],
+      "properties": {
+        "from": {"type": ["string", "null"], "format": "date-time"},
+        "to": {"type": ["string", "null"], "format": "date-time"}
+      }
+    },
+    "time": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["basis", "time_of_day", "utc_offset", "weekday_preserved"],
+      "properties": {
+        "basis": {"const": "utc_shifted_days_v1"},
+        "time_of_day": {"const": "exact_local"},
+        "utc_offset": {"const": "real_at_event"},
+        "weekday_preserved": {"const": true}
+      }
+    },
+    "categories_on": {"type": "array", "items": {"type": "string", "pattern": "^[a-z_]+$"}, "uniqueItems": true},
+    "categories_off": {"type": "array", "items": {"type": "string", "pattern": "^[a-z_]+$"}, "uniqueItems": true},
+    "counts": {"type": "object", "additionalProperties": {"type": "integer", "minimum": 0}},
+    "files": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["path", "sha256", "bytes", "records"],
+        "properties": {
+          "path": {"type": "string", "pattern": "^[a-z_]+\\.(json|txt)$"},
+          "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+          "bytes": {"type": "integer", "minimum": 0},
+          "records": {"type": ["integer", "null"], "minimum": 0}
+        }
+      }
+    },
+    "preview_sha256": {"type": ["string", "null"], "pattern": "^[0-9a-f]{64}$"},
+    "withdrawal_proof": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
+    "recipients": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["label", "fingerprint"],
+        "properties": {
+          "label": {"type": "string", "maxLength": 64},
+          "fingerprint": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"}
+        }
+      }
+    },
+    "versions": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["format", "exporter", "backend"],
+      "properties": {
+        "format": {"type": "string"},
+        "exporter": {"type": "string"},
+        "backend": {"type": ["string", "null"]}
+      }
+    },
+    "missing_is_not_zero": {"const": true},
+    "gb_meal_names": {"type": "boolean", "description": "true = v treatments jsou nazvy jidel (gb_food_name)."},
+    "household_id": {"type": "string", "pattern": "^[0-9a-f]{32}$", "description": "F9-S (nepovinne): nahodne oznaceni serveru (rodina), jen kdyz darce sdileni zapnul; jinak klic chybi."}
+  }
+}

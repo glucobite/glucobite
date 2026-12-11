@@ -1,0 +1,18 @@
+# GlucoBite Release Signing Configuration
+# Zkopíruj tento soubor jako key.properties a vyplň hodnoty.
+# NIKDY necommituj key.properties do gitu!
+#
+# Vytvoreni keystoru (jednorazove):
+#   keytool -genkey -v -keystore glucobite-release.jks \
+#     -keyalg RSA -keysize 2048 -validity 10000 -alias glucobite
+#
+# Pouziti:
+#   flutter build apk --release
+
+storePassword=TVOJE_KEYSTORE_HESLO
+keyPassword=TVOJE_KEY_HESLO
+keyAlias=glucobite
+storeFile=../../glucobite-release.jks
+# storeFile = cesta ke keystoru relativne od android/ adresare
+# Windows priklad: C:/Users/<uzivatel>/glucobite-release.jks
+# Linux priklad:   /home/<uzivatel>/glucobite-release.jks

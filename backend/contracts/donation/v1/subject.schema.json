@@ -1,0 +1,136 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://glucobite.app/contracts/donation/v1/subject.schema.json",
+  "title": "GlucoBite donation subject.json (zakladni udaje o darci, F9-M, 1.1.0)",
+  "description": "Vek a delka diabetu JEN jako pasma k prvnimu dni dat, zmrazena pri zapnuti darovani (M1, M2). Datum ani rok narozeni nikdy. Chybi-li udaj, pole chybi a duvod je v gb_missing (DK11).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format",
+    "frozen_at_enrollment",
+    "age_band_reference",
+    "therapy",
+    "therapy_basis",
+    "insulins_used",
+    "sensor_types_used",
+    "cgm_sources_used",
+    "gb_missing"
+  ],
+  "properties": {
+    "format": {
+      "const": "gb_subject_v1"
+    },
+    "frozen_at_enrollment": {
+      "const": true
+    },
+    "age_band_reference": {
+      "const": "first_donation_data_start"
+    },
+    "age_band_at_start": {
+      "enum": [
+        "<18",
+        "18-24",
+        "25-29",
+        "30-34",
+        "35-39",
+        "40-44",
+        "45-49",
+        "50-54",
+        "55-59",
+        "60-64",
+        "65-69",
+        "70+"
+      ]
+    },
+    "diabetes_duration_band_at_start": {
+      "enum": [
+        "<1",
+        "1-4",
+        "5-9",
+        "10-19",
+        "20-29",
+        "30+"
+      ]
+    },
+    "sex": {
+      "enum": [
+        "female",
+        "male",
+        "other",
+        "undisclosed"
+      ]
+    },
+    "therapy": {
+      "enum": [
+        "mdi",
+        "pump",
+        "aid"
+      ]
+    },
+    "therapy_basis": {
+      "type": "string",
+      "pattern": "^[a-z_]+$"
+    },
+    "insulins_used": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "subtype"
+        ],
+        "properties": {
+          "type": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "subtype": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      }
+    },
+    "sensor_types_used": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "uniqueItems": true
+    },
+    "cgm_sources_used": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "uniqueItems": true
+    },
+    "height_cm_5": {
+      "type": "integer",
+      "minimum": 50,
+      "maximum": 250,
+      "multipleOf": 5,
+      "description": "jen pri kategorii body; zaokrouhleno na 5 cm"
+    },
+    "pregnancy_status": {
+      "enum": [
+        "pregnant",
+        "not_pregnant",
+        "undisclosed"
+      ],
+      "description": "jen pri kategorii cycle + zvlastnim souhlasu data_donation_cycle"
+    },
+    "gb_missing": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^[a-z0-9_]+$"
+      }
+    }
+  }
+}

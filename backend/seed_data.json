@@ -1,0 +1,92 @@
+{
+  "categories": [
+    {"name": "Snídaně",    "name_normalized": "snidane",   "color": "#f59e0b", "icon": "🌅", "sort_order": 1},
+    {"name": "Oběd",       "name_normalized": "obed",      "color": "#10b981", "icon": "☀️", "sort_order": 2},
+    {"name": "Večeře",     "name_normalized": "vecere",    "color": "#6366f1", "icon": "🌙", "sort_order": 3},
+    {"name": "Svačina",    "name_normalized": "svacina",   "color": "#f97316", "icon": "🍎", "sort_order": 4},
+    {"name": "Nápoj",      "name_normalized": "napoj",     "color": "#0ea5e9", "icon": "🥤", "sort_order": 5},
+    {"name": "Rychlé CU",  "name_normalized": "rychle cu", "color": "#ef4444", "icon": "🎯", "sort_order": 6}
+  ],
+  "meals": [
+    {
+      "key": "ovsena_kase",
+      "name": "Ovesná kaše",
+      "category": "Snídaně",
+      "default_portion_unit": "porce",
+      "default_portion_value": 1.0,
+      "aliases": ["kase", "oatmeal", "ovsena kase"]
+    },
+    {
+      "key": "chleba_maslo",
+      "name": "Chléb s máslem",
+      "category": "Snídaně",
+      "default_portion_unit": "krajíce",
+      "default_portion_value": 2.0,
+      "aliases": ["chleba", "topinka"]
+    },
+    {
+      "key": "kure_ryze",
+      "name": "Kuře + rýže",
+      "category": "Oběd",
+      "default_portion_unit": "porce",
+      "default_portion_value": 1.0,
+      "aliases": ["kure", "kure s ryzi", "chicken rice"]
+    },
+    {
+      "key": "testoviny_bolognese",
+      "name": "Těstoviny bolognese",
+      "category": "Oběd",
+      "default_portion_unit": "porce",
+      "default_portion_value": 1.0,
+      "aliases": ["testoviny", "bolonska", "spagety"]
+    },
+    {
+      "key": "polevka",
+      "name": "Polévka",
+      "category": "Oběd",
+      "default_portion_unit": "porce",
+      "default_portion_value": 1.0,
+      "aliases": ["polevka", "soup", "vyvarka"]
+    },
+    {
+      "key": "pizza",
+      "name": "Pizza",
+      "category": "Večeře",
+      "default_portion_unit": "krajíce",
+      "default_portion_value": 2.0,
+      "aliases": ["pizza"]
+    },
+    {
+      "key": "dextro",
+      "name": "Dextro Energy",
+      "category": "Rychlé CU",
+      "default_portion_unit": "tablety",
+      "default_portion_value": 3.0,
+      "aliases": ["dextro", "cukr", "hroznovy cukr", "tablety"]
+    },
+    {
+      "key": "jus",
+      "name": "Džus",
+      "category": "Nápoj",
+      "default_portion_unit": "ml",
+      "default_portion_value": 200.0,
+      "aliases": ["dzus", "juice", "jus", "ovocna stava"]
+    },
+    {
+      "key": "jablko",
+      "name": "Jablko",
+      "category": "Svačina",
+      "default_portion_unit": "ks",
+      "default_portion_value": 1.0,
+      "aliases": ["jablko", "apple"]
+    },
+    {
+      "key": "banan",
+      "name": "Banán",
+      "category": "Svačina",
+      "default_portion_unit": "ks",
+      "default_portion_value": 1.0,
+      "aliases": ["banan", "banana"]
+    }
+  ]
+}

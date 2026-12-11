@@ -1,0 +1,11 @@
+# Normalize line endings to LF for all text files
+* text=auto eol=lf
+
+# Shell scripts must stay LF
+*.sh text eol=lf
+
+# Binary files — no line ending conversion
+*.png binary
+*.ico binary
+*.jpg binary
+*.gz binary

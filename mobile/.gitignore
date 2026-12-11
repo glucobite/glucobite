@@ -1,0 +1,67 @@
+# Miscellaneous
+*.class
+*.log
+*.pyc
+*.swp
+.DS_Store
+.atom/
+.build/
+.buildlog/
+.history
+.svn/
+.swiftpm/
+migrate_working_dir/
+
+# IntelliJ related
+*.iml
+*.ipr
+*.iws
+.idea/
+
+# The .vscode folder contains launch configuration and tasks you configure in
+# VS Code which you may wish to be included in version control, so this line
+# is commented out by default.
+#.vscode/
+
+# Flutter/Dart/Pub related
+**/doc/api/
+**/ios/Flutter/.last_build_id
+.dart_tool/
+.flutter-plugins-dependencies
+.pub-cache/
+.pub/
+/build/
+/coverage/
+
+# ── Generovaná „ephemeral" složka desktopových platforem ────────────────────
+#
+# ⭐ PROČ TO TU PŘIBYLO (2026-09-09): `flutter pub get` si v těchhle složkách
+# dělá SYMLINKY na pluginy a při každém běhu je přemazává. Repo leží na
+# OneDrive a tam na ně nedosáhne ⇒ build spadl hláškou
+# „Flutter failed to delete a directory at windows\flutter\ephemeral\
+# .plugin_symlinks" — ⛔ ještě než začal překládat.
+#
+# ⭐ Do gitu to nepatří ze dvou důvodů: je to **generovaný** obsah (nástroj si
+# ho vyrobí znovu) a jsou to **symlinky**, které se napříč stroji stejně
+# nepřenesou smysluplně.
+#
+# ⚠️ Stavíme jen **Android APK** — desktopové platformy tu jsou jen proto, že
+# je Flutter založil. ⛔ Nemazat je: `flutter pub get` by je vyrobil znovu
+# a jen by to zamlžilo, co se změnilo.
+#
+# 🪤 Kdyby ty soubory už v gitu BYLY, samotný `.gitignore` je ⛔ nevyřadí —
+# to umí až `git rm -r --cached <cesta>`. (Táž past jako u `backend/.venv`.)
+**/windows/flutter/ephemeral/
+**/linux/flutter/ephemeral/
+**/macos/Flutter/ephemeral/
+
+# Symbolication related
+app.*.symbols
+
+# Obfuscation related
+app.*.map.json
+
+# Android Studio will place build artifacts here
+/android/app/debug
+/android/app/profile
+/android/app/release

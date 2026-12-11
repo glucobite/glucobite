@@ -1,0 +1,61 @@
+{
+  "format": "glucobite-meal-catalog",
+  "version": 1,
+  "items": [
+    {
+      "name": "Rohlík",
+      "portion": 1,
+      "unit": "ks",
+      "portion_grams": 43,
+      "carbs_g": 24.5,
+      "kcal": 125,
+      "protein_g": 4.0,
+      "fat_g": 1.3,
+      "fiber_g": 1.2
+    },
+    {
+      "name": "Rýže vařená",
+      "portion": 100,
+      "unit": "g",
+      "portion_grams": null,
+      "carbs_g": 28.0,
+      "kcal": 130,
+      "protein_g": 2.7,
+      "fat_g": 0.3,
+      "fiber_g": 0.4
+    },
+    {
+      "name": "Mléko polotučné",
+      "portion": 250,
+      "unit": "ml",
+      "portion_grams": 258,
+      "carbs_g": 12.0,
+      "kcal": 118,
+      "protein_g": 8.3,
+      "fat_g": 3.8,
+      "fiber_g": 0
+    },
+    {
+      "name": "Svíčková s knedlíkem",
+      "portion": 1,
+      "unit": "porce",
+      "portion_grams": 450,
+      "carbs_g": 85,
+      "kcal": 780,
+      "protein_g": 35,
+      "fat_g": 30,
+      "fiber_g": 4
+    },
+    {
+      "name": "Jablko",
+      "portion": 1,
+      "unit": "ks",
+      "portion_grams": null,
+      "carbs_g": 19,
+      "kcal": 80,
+      "protein_g": null,
+      "fat_g": null,
+      "fiber_g": 3.5
+    }
+  ]
+}

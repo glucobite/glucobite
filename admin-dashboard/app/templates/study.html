@@ -1,0 +1,57 @@
+{% extends "base.html" %}{% from "macros.html" import source_state, unavailable, metric_card, help_bubble, empty_state %}
+{% block title %}Studie · GlucoBite Dohled{% endblock %}
+{% block content %}
+<section class="page-heading"><p class="eyebrow">Studijní režim · invite-only</p><h1>Studie</h1><p>Provozní metadata náboru bez pacientských zdravotních dat. Dashboard pouze čte a nikdy nevydává zvací kódy.</p></section>
+
+{% set invite_source=sources.study_invites %}{{ source_state(invite_source, 'Studijní zvací kódy') }}{{ unavailable(invite_source) }}
+{% set invite_data=invite_source.data or {} %}{% set counts=invite_data.counts or {} %}
+{% if invite_source.state == 'ok' and invite_source.data %}
+<section class="panel"><div class="section-title"><div><p class="eyebrow">Jednorázové vstupenky</p><h2>🎟️ Přehled zvacích kódů</h2></div>{{ help_bubble('Stav zvacího kódu','Kód je jednorázový. Po použití nebo expiraci už neplatí. Dashboard nikdy nedostává plaintext ani hash kódu — pouze provozní metadata.') }}</div>
+{% if invite_data.invites %}<div class="study-table-wrap"><table class="study-table"><thead><tr><th scope="col">Štítek</th><th scope="col">Stav</th><th scope="col">Vytvořeno</th><th scope="col">Expiruje</th><th scope="col">Použito kdy</th></tr></thead><tbody>
+{% for invite in invite_data.invites %}<tr><th scope="row">{{ invite.note or 'Bez štítku' }}</th><td><span class="invite-status status-{{ invite.status }}">{{ {'unused':'● Nepoužitý','used':'● Použitý','expired':'● Expirovaný'}.get(invite.status,'Neznámý') }}</span></td><td><time class="js-prague-time" datetime="{{ invite.created_at }}">{{ invite.created_at or '—' }}</time></td><td>{% if invite.expires_at %}<time class="js-prague-time" datetime="{{ invite.expires_at }}">{{ invite.expires_at }}</time>{% else %}Bez expirace{% endif %}</td><td>{% if invite.used_at %}<time class="js-prague-time" datetime="{{ invite.used_at }}">{{ invite.used_at }}</time>{% else %}—{% endif %}</td></tr>{% endfor %}
+</tbody></table></div>{% else %}{{ empty_state('not_started','Zatím nebyl vydán žádný kód','Jakmile admin vydá první kód na serveru, objeví se zde jeho metadata.') }}{% endif %}
+<p class="chart-note">Bezpečnostní vlastnost: plaintext kódu se zobrazí pouze jednou při vydání na serveru. V databázi je jen hash a dashboard nedostává ani ten.</p></section>
+
+<section><div class="section-title"><div><p class="eyebrow">Nábor</p><h2>📊 Provozní analýza studie</h2></div>{{ help_bubble('Provozní analýza studie','Pouze souhrnné počty a tempo náboru. Neobsahuje glykemie, inzulin, aktivitu konkrétní osoby ani jiné zdravotní údaje.') }}</div><div class="card-grid compact">
+{{ metric_card('🎟️ Vydané kódy','study.invites.issued',counts.issued,'Počet všech vydaných jednorázových pozvánek.') }}
+{{ metric_card('✅ Použité kódy','study.invites.used',counts.used,'Počet pozvánek spotřebovaných úspěšnou registrací.') }}
+{{ metric_card('🟢 Nepoužité kódy','study.invites.unused',counts.unused,'Platné pozvánky, které zatím nebyly použity.') }}
+{{ metric_card('🟠 Expirované kódy','study.invites.expired',counts.expired,'Nepoužité pozvánky, kterým už vypršela platnost.') }}
+</div></section>
+{% endif %}
+
+{% set summary=sources.study_summary %}{% set summary_data=summary.data or {} %}
+{% if summary.state == 'ok' and summary.data %}
+<section class="panel"><div class="section-title"><div><p class="eyebrow">Zapojení účastníků</p><h2>👥 Studijní účty</h2></div></div>
+{% set accounts=summary_data.accounts or {} %}<div class="card-grid compact">
+{{ metric_card('👥 Zapojeno','study.accounts.total',accounts.total,'Počet účtů vytvořených přes study_invite. Jde o agregát bez seznamu osob.') }}
+{{ metric_card('🟢 Aktivní účty','study.accounts.active',accounts.active,'Agregovaný počet aktivních studijních účtů.') }}
+{{ metric_card('⚪ Neaktivní účty','study.accounts.inactive',accounts.inactive,'Agregovaný počet deaktivovaných studijních účtů.') }}
+{{ metric_card('📅 Aktivní tento týden','study.accounts.active_last_7d',accounts.active_last_7d if accounts.active_last_7d is not none else '—','Agregovaný počet studijních účtů s bezpečně definovanou aktivitou za posledních 7 dní. Pomlčka znamená, že definice této aktivity zatím není schválená — nejde o nulu.') }}
+</div>
+{% set joined=accounts.total or 0 %}<div class="study-progress"><div><strong>{{ joined }} z {{ study_target }} zapojeno</strong><span>{{ ((joined / study_target * 100) | round(0) | int) if study_target else 0 }} % cíle</span></div><progress value="{{ joined if joined <= study_target else study_target }}" max="{{ study_target }}" aria-label="Progres náboru: {{ joined }} z {{ study_target }}"></progress></div>
+{% if summary_data.registrations_series %}<div class="chart-wrap"><canvas id="study-recruitment-chart" aria-label="Denní a kumulativní počet registrací do studie" role="img"></canvas></div><script type="application/json" id="study-recruitment-data">{{ summary_data.registrations_series | tojson }}</script>{% else %}{{ empty_state('not_started','Timeline zatím nemá body','Graf se objeví po první agregované registraci.') }}{% endif %}
+</section>
+{% elif summary.state == 'unknown' %}{{ empty_state('unknown','Analýza studie je dočasně nedostupná','Backend neposkytl bezpečně validovatelný agregát. Dashboard fail-closed nezobrazuje žádná čísla ani graf.', 'GET /api/internal/admin-dashboard/v1/study/summary') }}
+{% else %}{{ empty_state('not_instrumented','Pokročilá analýza čeká na read-only agregát','Přehled kódů výše je živý. Počty studijních účtů a timeline dashboard nevymýšlí ani nečte přímo z DB.', 'GET /api/internal/admin-dashboard/v1/study/summary') }}{% endif %}
+
+{#- ⭐ VV-D3 (29. 10. 2026): adresa serveru z konfigurace (DASHBOARD_PUBLIC_SERVER_HOST), ⛔ doména majitele natvrdo; nenastaveno ⇒ zástupný text. -#}
+{%- set api_base = ('https://' ~ server_host) if server_host else 'https://ADRESA-SERVERU-NENASTAVENA' -%}
+{% set login_command %}curl -s -X POST {{ api_base }}/api/v1/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"<admin-email>","password":"<heslo>"}'{% endset %}
+{% set invite_command %}curl -s -X POST {{ api_base }}/api/v1/auth/study/invite \
+  -H "Authorization: Bearer <TOKEN>" -H 'Content-Type: application/json' \
+  -d '{"note":"P02","ttl_days":30}'
+# → {"code":"..."}  ← tento kód bezpečně předejte účastníkovi{% endset %}
+<details class="model-detail study-guide"><summary aria-label="Rozbalit návod pro vydání nového zvacího kódu"><span>🧭 Jak vydat nový zvací kód</span><small>pouze návod · žádná akce dashboardu</small></summary><div class="model-detail-body">
+<p>Dashboard kódy nevydává. Následující příkazy spouští admin ručně na serveru.</p>
+<section class="command-block"><div><strong>1. Přihlášení</strong><button type="button" class="secondary-button copy-command" data-copy-target="study-login-command">Kopírovat</button></div><pre id="study-login-command"><code>{{ login_command | forceescape }}</code></pre></section>
+<section class="command-block"><div><strong>2. Vydat kód</strong><button type="button" class="secondary-button copy-command" data-copy-target="study-invite-command">Kopírovat</button></div><pre id="study-invite-command"><code>{{ invite_command | forceescape }}</code></pre></section>
+<p class="study-warning">Kód se zobrazí jen jednou — hned ho bezpečně předejte. V dashboardu se pak objeví v přehledu jako použitý nebo nepoužitý.</p>
+</div></details>
+{% endblock %}
+
+<!-- EOF buffer for OneDrive integrity. -->
+<!-- .............................................. -->
+<!-- .............................................. -->

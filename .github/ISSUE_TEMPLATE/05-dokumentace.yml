@@ -1,0 +1,17 @@
+name: "📘 Návod / dokumentace"
+description: Chyba, nejasnost nebo mrtvý odkaz v návodu.
+labels: ["dokumentace"]
+body:
+  - type: input
+    id: soubor
+    attributes:
+      label: Soubor a místo (řádek / nadpis)
+      placeholder: "docs/navody/aplikace/kapitoly/01-prvni-spusteni-a-pruvodce.md, kap. 2"
+    validations:
+      required: true
+  - type: textarea
+    id: popis
+    attributes:
+      label: Co je špatně nebo nejasné a jak by to mělo být
+    validations:
+      required: true

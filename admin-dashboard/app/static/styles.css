@@ -1,0 +1,253 @@
+:root {
+  color-scheme: dark;
+  --bg: #07111f;
+  --panel: #0e1c2d;
+  --panel-2: #13263a;
+  --text: #edf7f7;
+  --muted: #9fb1bd;
+  --line: #244158;
+  --cyan: #59e0d0;
+  --green: #51d88a;
+  --yellow: #f5c451;
+  --red: #ff6b7d;
+  --gray: #94a3b8;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; background: radial-gradient(circle at 15% 0, #12344a, var(--bg) 42%) fixed; color: var(--text); font: 15px/1.5 system-ui, sans-serif; min-height: 100vh; }
+a { color: var(--cyan); text-decoration: none; }
+a:hover { text-decoration: underline; }
+a:focus-visible, button:focus-visible, input:focus-visible, summary:focus-visible { outline: 3px solid var(--cyan); outline-offset: 3px; }
+.topbar { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 28px; padding: 14px 4vw; background: rgba(7,17,31,.96); border-bottom: 1px solid var(--line); }
+.brand { color: var(--text); font-weight: 800; font-size: 18px; white-space: nowrap; }
+.brand span { color: var(--cyan); }
+nav { display: flex; flex: 1; gap: 8px; flex-wrap: wrap; }
+nav a { color: var(--muted); padding: 8px 10px; border-radius: 8px; }
+nav a[aria-current="page"] { color: var(--text); background: var(--panel-2); }
+button { border: 0; border-radius: 9px; background: var(--cyan); color: #041311; padding: 10px 14px; font-weight: 750; cursor: pointer; }
+.logout-form button { background: transparent; color: var(--muted); border: 1px solid var(--line); }
+main { width: min(1180px, 92vw); margin: 0 auto; padding: 24px 0 64px; }
+.mock-banner, .live-banner { border: 1px solid #236d65; color: #bcfff5; background: #102f31; padding: 10px 14px; border-radius: 10px; letter-spacing: .04em; font-size: 12px; }
+.live-banner { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+.platform-status { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 12px; padding: 13px 16px; border: 1px solid var(--line); border-radius: 11px; background: rgba(14,28,45,.92); }
+.platform-status.state-ok { border-color: var(--green); color: var(--green); }
+.platform-status.state-degraded { border-color: var(--yellow); color: var(--yellow); }
+.platform-status.state-error { border-color: var(--red); color: var(--red); box-shadow: 0 0 0 1px rgba(255,107,125,.2), 0 10px 30px rgba(255,107,125,.12); }
+.platform-status span { color: var(--text); }
+.refresh-link { flex: 0 0 auto; border: 1px solid #236d65; border-radius: 8px; padding: 5px 10px; font-weight: 750; }
+.view-preferences { display: flex; justify-content: space-between; gap: 14px; padding: 8px 4px 0; color: var(--muted); font-size: 12px; }
+.view-actions { display: flex; align-items: center; justify-content: flex-end; gap: 12px; flex-wrap: wrap; }
+.secondary-button, .chart-export-button { color: var(--text); background: transparent; border: 1px solid var(--line); }
+.secondary-button:disabled { opacity: .55; cursor: not-allowed; }
+.chart-export-button { position: absolute; z-index: 2; top: 8px; right: 8px; padding: 7px 10px; font-size: 12px; }
+.sr-only { position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+.refresh-toggle { display: flex; grid-template-columns: auto 1fr; align-items: center; gap: 7px; cursor: pointer; }
+.refresh-toggle input { width: auto; accent-color: var(--cyan); }
+.js-prague-time { white-space: nowrap; }
+.source-state { display: grid; grid-template-columns: minmax(180px,1fr) auto minmax(220px,auto); align-items: center; gap: 12px; margin: 14px 0 22px; padding: 13px 16px; background: rgba(10,25,40,.72); border: 1px solid var(--line); border-radius: 12px; }
+.source-state > div { display: grid; }
+.source-time { color: var(--muted); text-align: right; font-size: 13px; }
+.page-heading { padding: 38px 0 20px; }
+.page-heading h1 { font-size: clamp(28px, 5vw, 48px); line-height: 1.08; margin: 4px 0 8px; }
+.page-heading p:last-child, .muted { color: var(--muted); }
+.eyebrow { margin: 0; color: var(--cyan); text-transform: uppercase; letter-spacing: .12em; font-size: 12px; font-weight: 800; }
+section { margin-top: 28px; }
+.section-title { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+.card-grid { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 14px; }
+.card-grid.compact { grid-template-columns: repeat(auto-fit, minmax(150px,1fr)); }
+.metric-card, .model-card, .panel, .suppressed, .empty-state { background: linear-gradient(145deg, rgba(19,38,58,.96), rgba(14,28,45,.96)); border: 1px solid var(--line); border-radius: 15px; padding: 18px; box-shadow: 0 14px 40px rgba(0,0,0,.18); }
+.metric-card { display: flex; min-height: 160px; flex-direction: column; gap: 7px; }
+.metric-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.metric-label { color: var(--text); font-weight: 780; font-size: 16px; line-height: 1.3; }
+.metric-code { display: block; color: var(--muted); font: 12px/1.45 ui-monospace, SFMono-Regular, Consolas, monospace; overflow-wrap: anywhere; }
+.metric-value { margin-top: auto; color: var(--text); font-size: clamp(22px,3vw,30px); line-height: 1.15; overflow-wrap: anywhere; }
+.metric-help { position: relative; flex: 0 0 auto; }
+.metric-help summary { display: grid; place-items: center; width: 25px; height: 25px; color: var(--cyan); border: 1px solid #397087; border-radius: 50%; background: #0a1b2a; font-weight: 900; cursor: help; list-style: none; }
+.metric-help summary::-webkit-details-marker { display: none; }
+.metric-help summary:focus-visible { outline: 3px solid var(--cyan); outline-offset: 3px; }
+.metric-help[open] > div { position: absolute; z-index: 20; top: 32px; right: 0; width: min(330px,78vw); padding: 13px 15px; color: var(--text); background: #071522; border: 1px solid #397087; border-radius: 11px; box-shadow: 0 18px 44px rgba(0,0,0,.55); font-size: 13px; font-weight: 450; }
+.status-badge { display: inline-flex; width: fit-content; align-items: center; gap: 5px; padding: 4px 9px; border: 1px solid currentColor; border-radius: 999px; font-size: 12px; font-weight: 800; white-space: nowrap; }
+.status-badge.state-ok { color: var(--green); }
+.status-badge.state-stale, .status-badge.state-degraded, .status-badge.state-not_instrumented { color: var(--yellow); }
+.status-badge.state-error, .status-badge.state-conflict, .status-badge.state-critical { color: var(--red); }
+.status-badge.state-unknown, .status-badge.state-suppressed { color: var(--gray); }
+/* 2026-08-31 — TŘI STAVY, TŘI BARVY (per-pacientský dohled).
+   `critical` = víme, že je problém (červená). `unknown` = nevíme (šedá).
+   `not_started` = víme, že ještě nezačal — samostatná modrá, aby to nesplynulo
+   ani s poruchou, ani s nejistotou. Bez těchhle pravidel dědil odznak barvu
+   textu a „Alarmy NEFUNGUJÍ" vypadalo jako běžný řádek. */
+.status-badge.state-not_started { color: var(--cyan); }
+/* 2026-09-01 — hlídač alertů + jeho volitelné kanály (/system).
+   `armed`/`configured` = zelená (funguje / appka to vidí). `off`/`not_configured`
+   = šedá (vědomě vypnuto / appka to nevidí — NENÍ to samo o sobě porucha).
+   `misconfigured` = červená (zapnuto, ale nechodí nic). Schválně vlastní páry
+   barev, ne recyklace ok/unknown — ty nesou jiný význam jinde na dashboardu. */
+.status-badge.state-armed, .status-badge.state-configured { color: var(--green); }
+.status-badge.state-off, .status-badge.state-not_configured { color: var(--gray); }
+.status-badge.state-misconfigured { color: var(--red); }
+.model-card { border-top-width: 4px; }
+.state-ok { border-color: var(--green); }
+.state-aging, .state-degraded { border-color: var(--yellow); }
+.state-stale, .state-not_instrumented { border-color: var(--yellow); }
+.state-error, .state-conflict, .state-critical { border-color: var(--red); }
+.state-unknown, .state-suppressed { border-color: var(--gray); }
+.state-not_started { border-color: var(--cyan); }
+.state-armed, .state-configured { border-color: var(--green); }
+.state-off, .state-not_configured { border-color: var(--gray); }
+.state-misconfigured { border-color: var(--red); }
+/* ⌚ 2026-09-23: per-metrika Garminu a per-pacientské zdroje — ⛔ NEJSOU
+   `status-badge` (dashboard.js z nich nepočítá stav platformy), jen barva. */
+.garmin-metric.state-ok, .source-flag.state-ok { color: var(--green); }
+.garmin-metric.state-degraded, .garmin-metric.state-stale { color: var(--yellow); }
+.source-flag.state-stale, .source-flag.state-no_data { color: var(--red); }
+.garmin-metric.state-unknown_metric, .source-flag.state-unknown { color: var(--gray); }
+.source-flag.state-not_expected { color: var(--gray); opacity: .8; }
+/* ⌚ 2026-09-24: „odmítnuto serverem" — jen barva textu, ⛔ ne `status-badge`
+   (nesmí vstoupit do stavu platformy ani nikam pípat). */
+.garmin-rejected.state-ok { color: var(--green); }
+.garmin-rejected.state-rejecting { color: var(--red); }
+.garmin-rejected.state-unknown { color: var(--gray); }
+.pill, .status { display: inline-block; border: 1px solid var(--line); border-radius: 999px; padding: 3px 9px; font-size: 12px; text-transform: uppercase; }
+.table, .metric-table { display: grid; gap: 9px; }
+.table-row, .metric-row { display: grid; grid-template-columns: minmax(180px,2fr) minmax(130px,1fr) auto 28px; align-items: center; gap: 14px; padding: 13px; background: rgba(255,255,255,.03); border: 1px solid transparent; border-radius: 10px; }
+.metric-row-name { display: grid; gap: 2px; }
+.metric-row-value { font-size: 16px; overflow-wrap: anywhere; }
+.metric-row > .metric-help[open] > div { top: 30px; }
+.compact-table .metric-row { grid-template-columns: minmax(150px,1.4fr) minmax(100px,1fr) 28px; }
+.model-summary { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; margin: 14px 0; }
+.model-summary span { display: grid; padding: 10px; background: rgba(255,255,255,.03); border-radius: 9px; }
+.empty-state { margin-top: 24px; border-style: dashed; text-align: center; }
+.empty-state .status-badge { margin: 0 auto; }
+.empty-state h2, .empty-state h3 { margin: 10px 0 4px; }
+.empty-state .metric-code { margin-top: 7px; }
+.empty-state p { color: var(--muted); }
+.empty-inline { padding: 18px; color: var(--muted); text-align: center; }
+.prose-panel { color: var(--muted); }
+.trend-panel { overflow: visible; }
+.window-switch { display: inline-flex; flex: 0 0 auto; gap: 4px; padding: 4px; background: #071522; border: 1px solid var(--line); border-radius: 10px; }
+.window-switch a { padding: 6px 10px; color: var(--muted); border-radius: 7px; font-weight: 750; }
+.window-switch a[aria-current="page"] { color: #041311; background: var(--cyan); }
+.chart-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 18px; }
+.chart-wrap { position: relative; min-height: 310px; margin-top: 18px; padding: 12px; background: rgba(7,21,34,.72); border: 1px solid var(--line); border-radius: 12px; }
+.large-chart { min-height: 380px; }
+.chart-note { color: var(--muted); font-size: 13px; }
+/* ⭐ Vykreslená poznámka z matice verzí (filtr `note_html`, versions.py odd. 5).
+   ⛔ ZÁMĚRNĚ vlastní třída, ⛔ ne holé `code`: uvnitř `.chart-note` už bydlí
+   `.metric-code`, které je `display:block` — pravidlo na `code` by se s ním
+   křížilo a rozlámalo věty, které dnes drží na jednom řádku. */
+.note-code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: .92em; overflow-wrap: anywhere; }
+.chart-note strong { color: var(--text); }
+.delta-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(190px,1fr)); gap: 10px; margin-top: 16px; }
+.delta-item { display: grid; gap: 4px; padding: 13px; background: rgba(7,21,34,.72); border: 1px solid var(--line); border-radius: 10px; }
+.delta-item code { color: var(--muted); font-size: 12px; }
+.trend-result { color: var(--muted); font-weight: 800; }
+.trend-good { color: var(--green); }
+.trend-warn { color: var(--yellow); }
+.trend-neutral { color: var(--gray); }
+.alert-signal { display: none; }
+.model-detail { margin-top: 20px; border: 1px solid var(--line); border-radius: 14px; background: rgba(7,21,34,.48); }
+.model-detail > summary { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 16px 18px; color: var(--cyan); cursor: pointer; font-weight: 850; }
+.model-detail > summary small { color: var(--muted); font-weight: 500; }
+.model-detail > summary:focus-visible { outline: 3px solid var(--cyan); outline-offset: 3px; }
+.model-detail-body { padding: 0 18px 18px; }
+.model-detail-body section { margin-top: 18px; }
+.detail-explainer { padding: 14px 16px; color: var(--muted); background: rgba(255,255,255,.025); border-radius: 11px; }
+dl { display: grid; grid-template-columns: 1fr 1.5fr; gap: 8px 12px; }
+dd { margin: 0; }
+.suppressed { border-style: dashed; color: var(--muted); }
+.suppressed strong { color: var(--gray); letter-spacing: .08em; }
+footer { display: flex; justify-content: space-between; gap: 16px; padding: 18px 4vw; color: var(--muted); border-top: 1px solid var(--line); font-size: 12px; }
+.login-page { display: grid; place-items: center; padding: 24px; }
+.login-card { width: min(440px, 94vw); background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 30px; }
+.login-card form { display: grid; gap: 16px; margin-top: 24px; }
+label { display: grid; gap: 6px; color: var(--muted); }
+input { width: 100%; border: 1px solid var(--line); border-radius: 9px; background: #071522; color: var(--text); padding: 11px; }
+.error-message { color: var(--red); }
+.study-table-wrap { margin-top: 18px; overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; }
+.study-table { width: 100%; border-collapse: collapse; min-width: 760px; }
+.study-table th, .study-table td { padding: 12px 14px; text-align: left; border-bottom: 1px solid var(--line); }
+.study-table thead th { color: var(--muted); background: rgba(7,21,34,.72); font-size: 12px; text-transform: uppercase; letter-spacing: .06em; }
+.table-heading-help { display: inline-flex; align-items: center; gap: 7px; }
+.table-heading-help .metric-help { text-transform: none; letter-spacing: normal; }
+.study-table tbody tr:last-child > * { border-bottom: 0; }
+.invite-status { display: inline-flex; align-items: center; padding: 4px 9px; border: 1px solid currentColor; border-radius: 999px; font-size: 12px; font-weight: 800; white-space: nowrap; }
+.invite-status.status-unused { color: var(--green); }
+.invite-status.status-used { color: var(--gray); }
+.invite-status.status-expired { color: var(--yellow); }
+.study-progress { display: grid; gap: 8px; margin-top: 20px; padding: 16px; background: rgba(7,21,34,.72); border: 1px solid var(--line); border-radius: 12px; }
+.study-progress > div { display: flex; justify-content: space-between; gap: 12px; }
+.study-progress span { color: var(--muted); }
+.study-progress progress { width: 100%; height: 16px; accent-color: var(--cyan); }
+.study-guide { margin-top: 28px; }
+.command-block > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.command-block pre { overflow-x: auto; padding: 15px; color: #d8fffa; background: #06101c; border: 1px solid var(--line); border-radius: 10px; white-space: pre; }
+.copy-command { flex: 0 0 auto; }
+.study-warning { padding: 12px 14px; color: #fff0bd; background: rgba(245,196,81,.1); border-left: 4px solid var(--yellow); border-radius: 8px; }
+
+@media (max-width: 820px) {
+  .topbar { align-items: flex-start; flex-wrap: wrap; }
+  nav { order: 3; width: 100%; overflow-x: auto; flex-wrap: nowrap; }
+  .card-grid { grid-template-columns: 1fr; }
+  .source-state { grid-template-columns: 1fr; }
+  .source-time { text-align: left; }
+  .table-row, .metric-row, .compact-table .metric-row { grid-template-columns: 1fr auto; }
+  .metric-row-name { grid-column: 1 / -1; }
+  .metric-row > .metric-help { justify-self: end; }
+  .model-summary { grid-template-columns: 1fr; }
+  .chart-grid { grid-template-columns: 1fr; }
+  .section-title { align-items: flex-start; flex-direction: column; }
+  .view-preferences { align-items: flex-start; flex-direction: column; }
+  .view-actions { width: 100%; align-items: stretch; flex-direction: column; }
+  .view-actions button { width: 100%; }
+  footer { flex-direction: column; }
+}
+
+@media (max-width: 520px) {
+  main { width: min(100% - 24px, 1180px); padding-top: 14px; }
+  .topbar { gap: 12px; padding: 11px 12px; }
+  .topbar .logout-form { margin-left: auto; }
+  nav a { padding: 8px; }
+  .live-banner, .platform-status { align-items: flex-start; flex-direction: column; }
+  .page-heading { padding-top: 24px; }
+  .metric-card, .model-card, .panel, .empty-state { padding: 14px; }
+  .metric-card { min-height: 138px; }
+  .chart-wrap { min-height: 270px; padding: 8px; padding-top: 46px; }
+  .model-detail > summary { align-items: flex-start; flex-direction: column; }
+  .metric-help[open] > div { position: fixed; z-index: 30; inset: auto 12px 12px; width: auto; max-height: 45vh; overflow-y: auto; }
+  .study-progress > div, .command-block > div { align-items: flex-start; flex-direction: column; }
+}
+
+/* ── Per-pacientský provozní dohled (2026-08-31) ───────────────────────────
+   Nálezy i oprávnění se čtou ZLEVA DOLŮ jako seznam, ne jako mřížka karet:
+   ráno se hledá „co je špatně", ne „kolik je čeho". Barvy jsou jen doplněk
+   ikony a textu — nikdy jediný nosič informace (přístupnost + tisk). */
+.patient-reasons, .patient-perms { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 10px 0 0; padding: 0; list-style: none; }
+.patient-reasons li, .patient-perms li { padding: 6px 10px; border: 1px solid var(--line, #2a2f3a); border-radius: 8px; font-size: 13px; }
+.patient-flag { font-size: 13px; white-space: nowrap; }
+.patient-flag.flag-bad { font-weight: 600; }
+.patient-flag.flag-unknown { color: var(--muted); }
+/* 2026-09-02 — verdikt kompatibility verzí (⚠️ „starší vydání — viz omezení";
+   do UX01 26. 9. 2026 „starší, ale funguje"). ⛔ „známá závada" používá
+   existující `.flag-outdated` níž — žádná nová třída.
+   ⛔ ZÁMĚRNĚ `patient-flag`, ne `status-badge`: dashboard.js odvozuje stav celé
+   platformy právě z tříd `status-badge.state-*`, a `policy.WARNING_STATES`
+   obsahuje `unknown`. Kdyby verdikt „❔ nevíme jakou má verzi" byl status-badge,
+   rozsvítil by platformu žlutě — u telefonu, který se prostě ještě neozval.
+   Číslo verze nesmí barvit provozní stav; viz rozhodnutí 0.1 v příručce 40. */
+.patient-flag.flag-warn { color: var(--yellow); }
+/* 2026-09-24 — „🔴 starší, potřebuje novou" (versions.app_update_verdict).
+   Pořád `patient-flag`, ⛔ ne `status-badge`: číslo verze nesmí barvit stav
+   platformy. Červená je tu jen doplněk ikony 🔴 a textu. */
+.patient-flag.flag-outdated { color: var(--red); font-weight: 600; }
+/* Řádek s verzemi na /system a v kartě pacienta. Sedí na `metric-code`
+   typografii, ale musí se zalomit — poznámka k verdiktu bývá dlouhá. */
+.version-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; margin: 6px 0 0; }
+.version-line .version-value { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 700; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; }
+}
+
+/* EOF buffer for OneDrive integrity. */
+/* .............................................. */
+/* .............................................. */

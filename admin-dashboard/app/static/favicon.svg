@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="GlucoBite Dohled">
+  <title>GlucoBite Dohled</title>
+  <!--
+    ═══ IKONKA DO ZÁLOŽKY PROHLÍŽEČE (2026-09-09) ═══
+
+    ⭐ PROČ VZNIKLA: majitel má otevřené desítky panelů a dohled se mezi nimi
+    nedal najít — bez ikonky ukazuje prohlížeč jen prázdný list a název je
+    vidět až po najetí myší.
+
+    ⚠️ NÁVRHOVÉ OMEZENÍ: kreslí se to na 16 × 16 px. ⇒ ⛔ Žádný detail,
+    žádný text, žádný tenký tah — v té velikosti se z toho stane šmouha.
+    ⭐ Funguje JEDEN sytý tvar s vysokým kontrastem, a přesně to tohle je:
+    plný tyrkysový čtverec (⭐ ten je vidět i na světlé i na tmavé liště
+    panelů) a v něm tmavá kapka.
+
+    ⭐ Barvy jsou ZÁMĚRNĚ ty z `styles.css` (proměnné `cyan` a `bg`) — ikonka
+    a stránka mají vypadat jako jedna věc. Když se změní motiv, změň i tohle.
+
+    🪤 POZOR PŘI ÚPRAVĚ TOHOHLE KOMENTÁŘE: v XML komentáři ⛔ NESMÍ být dvě
+    spojovací čárky za sebou. Proto se tu názvy CSS proměnných píšou BEZ
+    předpony. Když to někdo poruší, SVG přestane být platné XML a prohlížeč
+    ikonku ⛔ TIŠE nevykreslí — ⛔ žádná chyba, jen zase prázdný list.
+
+    ⚠️ SVG, ⛔ ne `.ico`: je ostré na retina displejích, váží pár set bajtů
+    a jde do gitu jako text (⛔ binárka v repu se nedá zrevidovat).
+    ⚠️ CSP dohledu (`app/main.py`) má `img-src 'self' data:` ⇒ soubor
+    ze `/static/` projde. ⛔ Nepřidávej sem skript ani externí odkaz —
+    to by CSP zablokovala a ikonka by tiše zmizela.
+  -->
+  <rect width="32" height="32" rx="7" fill="#59e0d0"/>
+  <path d="M16 4C16 4 25 14.5 25 20C25 24.97 20.97 29 16 29C11.03 29 7 24.97 7 20C7 14.5 16 4 16 4Z"
+        fill="#07111f"/>
+</svg>

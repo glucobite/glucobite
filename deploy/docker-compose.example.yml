@@ -1,0 +1,138 @@
+# GlucoBite - VZOR docker compose pro VLASTNI server (VV-I3, 29. 10. 2026).
+#
+# !! Je to jen VZOR pro tvuj server (docker/docker-compose.yml vyvojare ve verejnem repu neni).
+# !! Navod: deploy/README.md.
+#
+# Pouziti (z korene repa, kde lezi tvuj .env):
+#   1. Copy-Item deploy\docker-compose.example.yml deploy\docker-compose.yml
+#   2. Copy-Item deploy\nginx.example.conf deploy\nginx.conf   (a prepis domenu)
+#   3. docker compose -f deploy/docker-compose.yml --env-file .env up -d --build
+#
+# Vsechny hodnoty (hesla, klice, domena) jsou v .env - NIKDY ne tady a NIKDY v gitu.
+# Cesty jsou relativni k teto slozce (deploy/), zadna cesta konkretniho serveru.
+
+name: glucobite
+
+services:
+  glucobite:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+      target: production
+    env_file: ../.env
+    volumes:
+      - ../data:/app/data
+      - ../logs:/app/logs
+    # Backend jen na loopback - ven jde vyhradne pres nginx (TLS, hlavicky).
+    ports:
+      - "127.0.0.1:8765:8765"
+    depends_on:
+      glucobite_db:
+        condition: service_healthy
+    networks: [glucobite_net]
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # Jmeno sluzby = host v DATABASE_URL z .env.example (glucobite_db).
+  glucobite_db:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_USER: glucobite
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD chybi v .env}
+      POSTGRES_DB: glucobite
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks: [glucobite_net]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U glucobite"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  nginx:
+    # NGINX2Root (CVE-2026-123007 HTTP/2 RCE a dalsi, 20. 11. 2026): minimum nginx 1.30.7
+    # (stable; mainline 1.31.9). Pripnuto digestem (multi-arch index) => stejny obraz
+    # na kazdem serveru. Hlida deploy/tests/test_nginx_nginx2root_2026_11_20.py.
+    image: nginx:1.30.7-alpine@sha256:caf4e1e032a20f9c3c5e28fc7f25ffd768ad8677b4975c54193075997b3a97e3
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      # Tvoje kopie vzoru (deploy/nginx.conf) - ne nginx/nginx.conf majitele.
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+      # N9 (4. 11. 2026): ve verejnem repu lezi tyto soubory v deploy/nginx/
+      # (export je tam premapuje). Driv "../nginx/..." => v cistem klonu
+      # neexistovalo, Docker vyrobil prazdnou SLOZKU security_headers.conf
+      # a nginx padal ve smycce ("pread() ... Is a directory").
+      - ./nginx/security_headers.conf:/etc/nginx/security_headers.conf:ro
+      # assetlinks.json (App Link reset hesla) + zalozni stranka /reset-password.
+      # assetlinks.json si vyrobis z deploy/assetlinks.json.template (README krok 4).
+      - ./nginx/public:/etc/nginx/public:ro
+      # Certifikaty (napr. Let's Encrypt / certbot na hostiteli).
+      # Cestu si uprav podle sebe - uvnitr kontejneru je /etc/letsencrypt.
+      - ${GB_CERT_DIR:-/etc/letsencrypt}:/etc/letsencrypt:ro
+    depends_on: [glucobite]
+    networks: [glucobite_net]
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # --- VOLITELNE: dohledove centrum (profil "dohled", deploy/README-dohled.md) ---
+  # Spusti se JEN s "--profile dohled". Jen na 127.0.0.1 hostu (domaci sit /
+  # VPN / ssh tunel) - NIKDY primo do internetu. Prihlaseni = ucet spravce.
+  dohled:
+    profiles: [dohled]
+    build:
+      context: ../admin-dashboard
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=16m
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      DASHBOARD_SECRET_DIR: /run/secrets/glucobite-dashboard
+      DASHBOARD_BACKEND_ORIGIN: http://glucobite:8765
+      DASHBOARD_ALLOWED_HOSTS: ${GB_DOHLED_HOSTS:-localhost,127.0.0.1}
+      DASHBOARD_ALLOWED_ORIGINS: ${GB_DOHLED_ORIGINS:-http://localhost:8876,http://127.0.0.1:8876}
+      DASHBOARD_PUBLIC_URL: ${GB_DOHLED_URL:-http://localhost:8876}
+      # Upozorneni pres webhook jsou volitelna. Kdyz true, MUSI byt v dohled-secrets/
+      # tri soubory: ha-webhook-url, admin-username, admin-password (README-dohled.md).
+      # Potvrzenky zaloh (data/*_status.json) se ZAMERNE nepripojuji - verejna
+      # instalace je nevyrabi a chybejici soubor by Docker vyrobil jako slozku
+      # => karty zaloh na strance System ukazuji ? "nevime" (README-dohled.md).
+      ALERTING_ENABLED: ${GB_DOHLED_ALERTING:-false}
+    volumes:
+      # Slozka se secrety (soubor "service-key" = ADMIN_DASHBOARD_SERVICE_KEY z .env).
+      # Vyrobi ji: python3 deploy/glucobite.py dohled-klic   (nebo rucne, README-dohled.md)
+      - ${GB_DOHLED_SECRETS:-./dohled-secrets}:/run/secrets/glucobite-dashboard:ro
+    ports:
+      - "127.0.0.1:8876:8876"
+    depends_on: [glucobite]
+    networks: [glucobite_net]
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  postgres_data:
+
+networks:
+  glucobite_net:
+    driver: bridge

@@ -1,0 +1,11 @@
+# Minimal production runtime for Model A shadow inference.
+# Install together with requirements.txt; do not install requirements-ml.txt
+# in the production API image.
+#
+# The current registry bundle was trained and verified with these exact Python
+# package versions. Pins preserve feature/prediction parity across clean builds.
+# On python:3.12-slim, LightGBM also requires the system package `libgomp1`.
+
+lightgbm==4.6.0
+numpy==2.5.1
+scipy==1.18.0

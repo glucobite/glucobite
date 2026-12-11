@@ -1,0 +1,79 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://glucobite.app/contracts/donation/v1/treatments.schema.json",
+  "title": "GlucoBite donation treatments.json (Nightscout-kompatibilni)",
+  "description": "Davky inzulinu, jidla (sacharidy), zachranne sacharidy, navrhy davky (Bolus Wizard) a senzory. Hodnoty jsou ULOZENE hodnoty (nic se neprepocitava). 'Long-acting Insulin' je rozsireni GlucoBite (dlouhy inzulin z pera, bez bazalni rychlosti). Chybejici pole se vynechava + gb_missing (nikdy 0). Nazev jidla jde v gb_food_name (varianta C); zadne poznamky (notes) ani jiny volny text.",
+  "type": "array",
+  "items": {"$ref": "#/$defs/treatment"},
+  "$defs": {
+    "missing": {
+      "type": "object",
+      "additionalProperties": {"type": "string", "pattern": "^[a-z0-9_]+$"}
+    },
+    "uid": {"type": "string", "pattern": "^[0-9a-f]{32}$"},
+    "boluscalc": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "suggested_dose": {"type": ["number", "null"]},
+        "actual_dose": {"type": ["number", "null"]},
+        "observed_dose": {"type": ["number", "null"]},
+        "override_amount": {"type": ["number", "null"]},
+        "correction_dose": {"type": ["number", "null"]},
+        "iob_adjustment": {"type": ["number", "null"]},
+        "trend_adjustment": {"type": ["number", "null"]},
+        "current_cgm": {"type": ["number", "null"]},
+        "current_iob": {"type": ["number", "null"]},
+        "current_trend": {"type": ["string", "null"], "maxLength": 20},
+        "isf_used": {"type": ["number", "null"]},
+        "target_used": {"type": ["number", "null"]},
+        "confidence": {"type": ["string", "null"], "maxLength": 20},
+        "guardrails_triggered": {},
+        "druh": {"type": ["string", "null"], "maxLength": 16},
+        "delayed_absorption": {"type": ["boolean", "null"]},
+        "units": {"const": "mmol"}
+      }
+    },
+    "treatment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["identifier", "eventType", "created_at", "date", "utcOffset", "app", "device"],
+      "properties": {
+        "identifier": {"$ref": "#/$defs/uid"},
+        "eventType": {"enum": ["Meal Bolus", "Correction Bolus", "Long-acting Insulin", "Carb Correction", "Bolus Wizard", "Sensor Start", "Sensor Stop"]},
+        "created_at": {"type": "string", "format": "date-time"},
+        "date": {"type": "integer"},
+        "utcOffset": {"type": "integer", "minimum": -840, "maximum": 840},
+        "app": {"const": "glucobite"},
+        "device": {"type": "string", "pattern": "^glucobite(:[a-z0-9_]+)?$"},
+        "insulin": {"type": "number", "minimum": 0},
+        "carbs": {"type": "number", "minimum": 0},
+        "fat": {"type": "number", "minimum": 0},
+        "protein": {"type": "number", "minimum": 0},
+        "boluscalc": {"$ref": "#/$defs/boluscalc"},
+        "gb_kind": {"enum": ["insulin", "meal", "rescue", "suggestion", "sensor"]},
+        "gb_insulin_class": {"type": "string", "maxLength": 50},
+        "gb_subtype": {"type": ["string", "null"], "maxLength": 50},
+        "gb_entry": {"enum": ["manual", "nfc_pen", "accepted_suggestion", "other"]},
+        "gb_linked_meal_uid": {"$ref": "#/$defs/uid"},
+        "gb_linked_suggestion_uid": {"$ref": "#/$defs/uid"},
+        "gb_pizza_label": {"type": ["string", "null"], "maxLength": 4},
+        "gb_edited": {"type": "boolean"},
+        "gb_carbs_source": {"type": ["string", "null"], "maxLength": 12},
+        "gb_estimated_carbs": {"type": ["number", "null"]},
+        "gb_category": {"enum": ["breakfast", "lunch", "dinner", "snack", "drink", "quick_carbs", "other"]},
+        "gb_food_name": {"type": "string", "maxLength": 255, "description": "Nazev jidla tak, jak ho uzivatel zapsal (varianta C, majitel 23. 10. 2026). NIKDY poznamka."},
+        "gb_fiber": {"type": "number", "minimum": 0},
+        "gb_kcal": {"type": "number", "minimum": 0},
+        "gb_carb_type": {"type": ["string", "null"], "maxLength": 12},
+        "gb_unit_type": {"type": ["string", "null"], "maxLength": 20},
+        "gb_amount": {"type": ["number", "null"]},
+        "gb_outcome": {"enum": ["accepted", "changed", "declined", "unknown"]},
+        "gb_calc_version": {"type": "null"},
+        "gb_sensor_type": {"type": ["string", "null"], "maxLength": 50},
+        "gb_expected_duration_days": {"type": ["integer", "null"]},
+        "gb_missing": {"$ref": "#/$defs/missing"}
+      }
+    }
+  }
+}

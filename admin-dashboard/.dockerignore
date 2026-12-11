@@ -1,0 +1,21 @@
+**/__pycache__/
+**/*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+build/
+dist/
+.git/
+.env
+.env.*
+**/*secret*
+**/*credential*
+tests/
+deploy/
+README.md
+
+# EOF buffer for OneDrive integrity.
+# ..............................................
+# ..............................................

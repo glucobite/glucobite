@@ -1,0 +1,29 @@
+{% extends "base.html" %}{% from "macros.html" import source_state, unavailable, metric_row, help_bubble, local_time %}
+{% block title %}Modely · GlucoBite Dohled{% endblock %}{% block content %}
+<section class="page-heading"><p class="eyebrow">Modely</p><h1>Lifecycle a runtime</h1><p>Brány, nasazení a serving approval jsou převzaté přímo z backendu.</p></section>
+{{ source_state(sources.models, 'Registry modelů') }}{{ unavailable(sources.models) }}
+{% if sources.models.data %}<section class="card-grid">{% for model in sources.models.data.models or [] %}{% set model_key=model.model_key or model.key %}<article class="model-card state-{{ sources.models.state }}"><header class="metric-heading"><div><p class="eyebrow">Model {{ model_key }}</p><h2>🤖 Model {{ model_key }}</h2></div>{{ help_bubble('Model ' ~ model_key,'Přehled životního cyklu a přesné nasazené verze modelu.') }}</header><code class="metric-code">model_key · {{ model_key }}</code><div class="metric-table compact-table">
+{{ metric_row('🚦 Brána vývoje','gate',model.gate or '—','Fáze M0–M5. Bezpečnostní kroky od dat po schválení nelze přeskočit.') }}
+{{ metric_row('📋 Verdikt brány','verdict',model.verdict or '—','Výsledek poslední brány: GO, NO-GO nebo zatím neběželo.') }}
+{{ metric_row('🚀 Nasazení','deployment',model.deployment or '—','Active znamená běh; not_serving neslouží; dormant spí.') }}
+{{ metric_row('🛡️ Schváleno sloužit','serving_approved',model.serving_approved,'Bezpečnostní pojistka. False je nyní správně, dokud model neprojde M5.') }}
+{{ metric_row('🏷️ ID modelu','model_id',model.model_id or '—','Přesná verze modelu pro dohledatelnost.') }}
+{{ metric_row('📜 Verze kontraktu','contract_version',model.contract_version or '—','Verze datového rozhraní, aby vstupy odpovídaly modelu.') }}
+{{ metric_row('🔐 Ověřený otisk','source.hash_verified',model.source.hash_verified if model.source else none,'Model A čte živý runtime shadow bundle mimo gitový artefakt, proto zde hash není aplikovatelný a pomlčka není chyba.' if model_key == 'A' and (not model.source or model.source.hash_verified is none) else 'Jestli sedí SHA otisk zdrojového artefaktu proti podvržení. Ideál u artefaktu: true.') }}
+</div></article>{% endfor %}</section>{% endif %}
+{{ source_state(sources.model_a, 'Model A runtime') }}{{ unavailable(sources.model_a) }}{% set model_a=sources.model_a.data or {} %}
+{% if sources.model_a.data %}<section class="panel"><div class="section-title"><div><p class="eyebrow">Živý běh</p><h2>Model A runtime</h2></div></div><div class="metric-table">
+{#- P9 (RUN9, 9. 11. 2026): server bez modelu (veřejná instalace) ⇒ lidská věta místo kódu `shadow_user_not_configured`. ⛔ Stav ani poplachový signál níž se nemění. -#}
+{#- R9-1 (KONTROLA-RUN9, 10. 11. 2026): „Není to porucha“ jen při `dormant`; `misconfigured` je kritický stav (R3-5) ⇒ jiná věta, poplach beze změny. -#}
+{% if model_a.reason == 'shadow_user_not_configured' and model_a.runtime_state == 'misconfigured' %}<p class="chart-note" data-code="model_a.reason">⚠️ <strong>Model je zapnutý, ale chybí MODEL_SHADOW_USER_ID</strong> — nic neběží. Buď doplňte účet v nastavení serveru, nebo model vypněte.</p>{% elif model_a.reason == 'shadow_user_not_configured' %}<p class="chart-note" data-code="model_a.reason">ℹ️ <strong>Model předpovědi není součástí instalace; GlucoBite počítá podle pevných pravidel.</strong> Modely se vyvíjejí odděleně a do aplikace se dostanou jen jako nová verze kódu. Není to porucha.</p>{% endif %}
+<span class="alert-signal" data-alert-state="{{ model_a.runtime_state or 'unknown' }}" data-alert-label="Model A runtime"></span><span class="alert-signal" data-alert-state="{{ 'ok' if model_a.rollback_state == 'clear' else (model_a.rollback_state or 'unknown') }}" data-alert-label="Model A rollback"></span>
+{{ metric_row('🔵 Stav běhu','runtime_state',model_a.runtime_state or 'unknown','Active znamená běží; dormant spí; misconfigured = zapnutý bez MODEL_SHADOW_USER_ID (nic neběží); rolled_back byl vrácen. Ideál: active.',model_a.runtime_state if model_a.runtime_state in ['unknown'] else none) }}
+{{ metric_row('🛡️ Schváleno sloužit','serving_approved',model_a.serving_approved,'Smí model radit uživateli? False je nyní správně, dokud neprojde M5.') }}
+{{ metric_row('↩️ Stav rollbacku','rollback_state',model_a.rollback_state or '—','Clear znamená, že neproběhl nouzový návrat. Ideál: clear.') }}
+{{ metric_row('✅ Poslední úspěch','last_success_at',local_time(model_a.last_success_at),'Čas poslední úspěšné predikce v Europe/Prague; původní UTC je v tooltipu.') }}
+</div></section>{% endif %}
+{% endblock %}
+
+<!-- EOF buffer for OneDrive integrity. -->
+<!-- .............................................. -->
+<!-- .............................................. -->

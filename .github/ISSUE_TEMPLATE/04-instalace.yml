@@ -1,0 +1,42 @@
+name: "🖥️ Instalace vlastního serveru / sestavení APK"
+description: Postup v deploy/README.md nebo v docs/navody/apk-sestaveni/NAVOD.md nejde, chybí krok, odkazuje na neexistující soubor.
+labels: ["instalace"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ⛔ **Nikdy nevkládejte obsah `.env`, klíče, hesla, instalační kód ani `key.properties`.**
+        💡 Nejdřív spusťte `python3 deploy/glucobite.py doctor` a vložte jeho výstup (hodnoty nevypisuje).
+  - type: input
+    id: krok
+    attributes:
+      label: Který krok (soubor a číslo kroku)
+      placeholder: "deploy/README.md krok 5"
+    validations:
+      required: true
+  - type: input
+    id: prostredi
+    attributes:
+      label: Prostředí
+      placeholder: "Debian 12 na VPS, Docker 27, docker compose v2.30; commit abc1234"
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: Výstup `python3 deploy/glucobite.py doctor`
+      render: text
+  - type: textarea
+    id: chyba
+    attributes:
+      label: Co se stalo (chybová hláška, výpis bez tajemství)
+      render: text
+    validations:
+      required: true
+  - type: checkboxes
+    id: soukromi
+    attributes:
+      label: Kontrola
+      options:
+        - label: Ve výpisu nejsou hesla, klíče, instalační kód ani adresy, které nechci zveřejnit.
+          required: true

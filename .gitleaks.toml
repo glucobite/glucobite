@@ -1,0 +1,52 @@
+# .gitleaks.toml - GlucoBite (run3, 29. 10. 2026)
+# Pouziva scripts/gitleaks-lokalne.ps1 (gitleaks v Dockeru, pevna verze).
+#
+# Zaklad = vychozi pravidla gitleaks. Allowlist jen pro SMYSLENE testovaci hodnoty
+# a vzorove soubory. !! Skutecne tajemstvi se NIKDY neresi allowlistem - resi se
+# odstranenim (a u auth klicu rotaci; sifrovaci klice NIKDY nerotovat - CLAUDE.md par. 3).
+
+title = "GlucoBite gitleaks"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Vzorove soubory a smyslene testovaci hodnoty (CHANGE_ME, example, zkusebna)"
+# R3-14 (run7 N3, 4. 11. 2026): .env.example uz NENI vyrazeny cely - zastupne hodnoty
+# v nem pokryvaji stopwords nize (overeno: 0 nalezu). Novy skutecny klic v nem => nalez.
+paths = [
+    '''(^|/)pubspec\.lock$''',
+    '''(^|/)package-lock\.json$''',
+    '''(^|/)\.gitleaks\.toml$''',
+]
+# Run7 (4. 11. 2026): JMENA (ne hodnoty) klicu v uloznisti / atributu sablony, ktera
+# pravidlo generic-api-key mylne bere za tajemstvi (slovo "key" + cislice v nazvu).
+# Jmena se NESMI prejmenovat (stavajici instalace pod nimi maji data). Proto PRESNA
+# shoda celeho nalezu (^...$), nic sirsiho. Pozn.: gitleaks v8.21.2 neumi allowlist
+# na urovni jednoho pravidla pri [extend] useDefault (stejne id = pravidlo se nahradi
+# prazdnym, overeno), proto globalni allowlist jen s presnymi jmeny:
+#   db_encrypted_v1        mobile/lib/core/services/db_encryption_service.dart (znacka migrace)
+#   bg_f5_risky_nudge_ts   mobile/lib/core/services/background_cgm_service.dart (klic SharedPreferences)
+#   libre2plus_sensor_uid  mobile/lib/core/services/user_settings_service.dart (klic SharedPreferences)
+#   p95_latency_ms         admin-dashboard/app/templates/overview.html (data-trend-key = nazev metriky)
+regexes = [
+    '''^db_encrypted_v1$''',
+    '''^bg_f5_risky_nudge_ts$''',
+    '''^libre2plus_sensor_uid$''',
+    '''^p95_latency_ms$''',
+]
+# Hodnota, ktera obsahuje nektere z techto slov, je zastupna / testovaci.
+stopwords = [
+    "change_me",
+    "changeme",
+    "glucobite.example",
+    "example.org",
+    "example.invalid",
+    "placeholder",
+    "dummy",
+    "zkusebn",
+    "smyslen",
+    "not-a-real",
+    "test-secret",
+    "test_secret",
+]

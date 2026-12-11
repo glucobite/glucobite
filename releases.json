@@ -1,0 +1,40 @@
+{
+  "schema": 2,
+  "vydani": [
+    {
+      "verze": "1.0.0",
+      "tag": "sestava-1.0.0",
+      "nazev": "První veřejná verze",
+      "datum": "2026-12-08",
+      "casti": {
+        "server": "1.56.11",
+        "aplikace": "1.52.0+72",
+        "dohled": "1.18.11",
+        "widget": "1.31.0",
+        "cifernik": "0.3.0"
+      },
+      "stitky": [],
+      "shrnuti": "První veřejná verze GlucoBite: aplikace pro Android, vlastní server, dohledové centrum a hodinky Garmin. Všechno si sestavujete a provozujete sami ze zdrojového kódu.",
+      "zmeny": [
+        "Glykémie z Dexcomu, FreeStyle Libre (přes LibreLinkUp) a Syai s alarmy nízké a vysoké glykémie. Když neběží váš server, telefon dál přijímá nová měření (Libre a Dexcom jen s internetem v telefonu a se senzorem přihlášeným přímo v telefonu; u Dexcomu ověřeno jen automatickými testy) a upozornění podle prahů počítá sám. Doručení skutečného alarmu při výpadku serveru ověřené není; zvuk ověříte zkušebním alarmem. Neplatí, když server přihlášení odmítne.",
+        "Volitelný alarm nízké glykémie „hraje dokola“, který ztichne nejpozději po 5 minutách a dokud je glykémie nízko, ozve se znovu nejdříve zhruba po 15 minutách při dalším platném nízkém měření (když měření chybí nebo je staré, může se zpozdit).",
+        "Zápis inzulínu, jídel a dalších záznamů, návrh dávky s rozpisem výpočtu a aktivní inzulín.",
+        "Statistiky (čas v rozmezí, GMI, trendy) a report pro lékaře, který jde uložit jako PDF i z telefonu.",
+        "Vlastní server s pomocníkem pro instalaci, aktualizaci, zálohy a návrat ke starší verzi.",
+        "Dohledové centrum pro správce serveru a widget a ciferník pro hodinky Garmin.",
+        "Dobrovolné darování pseudonymizovaných dat pro výzkum, pokud ho správce serveru zapne (jen se souhlasem, kdykoli jde vypnout)."
+      ],
+      "zname_problemy": [
+        "Úplný seznam známých problémů této sestavy, včetně omezení výpočtů a upozornění (karty V1–V20), je v ZNAME-PROBLEMY.md v repu glucobite-docs a na webu v části Známé problémy."
+      ],
+      "poradi_aktualizace": [
+        "server",
+        "dohled",
+        "aplikace",
+        "widget",
+        "cifernik"
+      ],
+      "migrace": ""
+    }
+  ]
+}

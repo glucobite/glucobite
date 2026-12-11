@@ -1,0 +1,3 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Zadna nova opravneni: VIBRATE a WAKE_LOCK uz ma aplikace (mobile/android/app/src/main/AndroidManifest.xml). -->
+</manifest>

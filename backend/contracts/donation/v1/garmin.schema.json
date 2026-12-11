@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://glucobite.app/contracts/donation/v1/garmin.schema.json",
+  "title": "GlucoBite donation garmin.json",
+  "description": "Denni souhrny (date = puvodni den + shift_days) a dokoncene aktivity. NIKDY device_id ani zdroj.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["daily", "activities"],
+  "properties": {
+    "daily": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["identifier", "date"],
+        "properties": {
+          "identifier": {"type": "string", "pattern": "^[0-9a-f]{32}$"},
+          "date": {"type": "string", "format": "date", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"},
+          "steps": {"type": ["integer", "null"]},
+          "step_goal": {"type": ["integer", "null"]},
+          "body_battery_high": {"type": ["integer", "null"]},
+          "body_battery_low": {"type": ["integer", "null"]},
+          "avg_stress": {"type": ["integer", "null"]},
+          "max_stress": {"type": ["integer", "null"]},
+          "sleep_duration_seconds": {"type": ["integer", "null"]},
+          "sleep_score": {"type": ["integer", "null"]},
+          "deep_sleep_seconds": {"type": ["integer", "null"]},
+          "light_sleep_seconds": {"type": ["integer", "null"]},
+          "rem_sleep_seconds": {"type": ["integer", "null"]},
+          "resting_heart_rate": {"type": ["integer", "null"]},
+          "avg_spo2": {"type": ["number", "null"]},
+          "min_spo2": {"type": ["number", "null"]},
+          "spo2_measurements": {"type": ["integer", "null"]},
+          "calories": {"type": ["integer", "null"]},
+          "avg_respiration_rate": {"type": ["number", "null"]},
+          "min_respiration_rate": {"type": ["number", "null"]},
+          "floors_climbed": {"type": ["integer", "null"]},
+          "active_minutes": {"type": ["integer", "null"]},
+          "distance_meters": {"type": ["integer", "null"]}
+        }
+      }
+    },
+    "activities": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["identifier", "date", "dateString", "utcOffset"],
+        "properties": {
+          "identifier": {"type": "string", "pattern": "^[0-9a-f]{32}$"},
+          "date": {"type": "integer"},
+          "dateString": {"type": "string", "format": "date-time"},
+          "utcOffset": {"type": "integer", "minimum": -840, "maximum": 840},
+          "end_date": {"type": ["integer", "null"]},
+          "duration_s": {"type": ["integer", "null"]},
+          "sport": {"type": ["integer", "null"]},
+          "sub_sport": {"type": ["integer", "null"]},
+          "distance_m": {"type": ["integer", "null"]}
+        }
+      }
+    }
+  }
+}

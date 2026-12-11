@@ -1,0 +1,52 @@
+name: "🔔 Alarm nepřišel / přišel špatně"
+description: Upozornění na nízkou nebo vysokou glykémii se chovalo jinak, než mělo.
+labels: ["alarm", "priorita"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        🚑 **Zdravotní potíž teď = 155 / 112.** Tohle hlášení nikoho nevaruje ani nezachrání.
+        ⭐ Do vyřešení se spoléhejte na **oficiální aplikaci senzoru** a její alarmy — GlucoBite je jen doplněk, ne náhrada.
+        ⛔ Žádná zdravotní data ani jména — **ani hodnoty glykémie**, dávky, sacharidy nebo snímky grafů (SUPPORT.md). Stačí slovy („nízká“, „vysoká“), časy jen přibližně.
+  - type: input
+    id: verze
+    attributes:
+      label: Verze appky a Androidu, model telefonu
+      description: Verze appky je v Nastavení → O aplikaci.
+      placeholder: "appka 1.52.0+72 (Sestava 1.0.0), Android 15, Pixel 8"
+    validations:
+      required: true
+  - type: dropdown
+    id: druh
+    attributes:
+      label: Co se stalo
+      options: ["alarm nepřišel vůbec", "alarm přišel pozdě", "alarm přišel zbytečně", "alarm nešel ztišit / potvrdit", "jiné"]
+    validations:
+      required: true
+  - type: dropdown
+    id: zdroj
+    attributes:
+      label: Zdroj glykémie
+      options: ["LibreLinkUp", "Dexcom Share – telefon", "Dexcom Share – server", "Syai (aplikace v telefonu přes Health Connect)", "jiný / nevím"]
+    validations:
+      required: true
+  - type: textarea
+    id: nastaveni
+    attributes:
+      label: Nastavení telefonu, které může alarm ovlivnit
+      description: Úspora baterie, režim Nerušit, optimalizace baterie pro GlucoBite, přepínače alarmu v Nastavení → Alarmy (přes Nerušit, hraje dokola), výsledek zkoušky alarmu, hodinky připojené…
+  - type: textarea
+    id: popis
+    attributes:
+      label: Popis (přibližně kdy, co appka udělala a co oficiální appka senzoru — slovy, bez čísel glykémie)
+    validations:
+      required: true
+  - type: checkboxes
+    id: soukromi
+    attributes:
+      label: Kontrola
+      options:
+        - label: V hlášení nejsou zdravotní data, jména, e-maily, hesla ani klíče.
+          required: true
+        - label: Vím, že GlucoBite nenahrazuje alarmy oficiální aplikace senzoru.
+          required: true

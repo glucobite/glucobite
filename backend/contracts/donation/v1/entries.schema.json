@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://glucobite.app/contracts/donation/v1/entries.schema.json",
+  "title": "GlucoBite donation entries.json (Nightscout-kompatibilni CGM)",
+  "description": "sgv = round(mmol * 18.0) v mg/dL (jedna konstanta GlucoBite, stejne jako Nightscout); presna ulozena hodnota je gb_mmol. Chybejici pole se VYNECHAVA a duvod je v gb_missing (nikdy 0).",
+  "type": "array",
+  "items": {"$ref": "#/$defs/entry"},
+  "$defs": {
+    "missing": {
+      "type": "object",
+      "additionalProperties": {"type": "string", "pattern": "^[a-z0-9_]+$"}
+    },
+    "entry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["identifier", "type", "date", "dateString", "utcOffset", "app", "device", "sgv", "gb_mmol"],
+      "properties": {
+        "identifier": {"type": "string", "pattern": "^[0-9a-f]{32}$"},
+        "type": {"const": "sgv"},
+        "date": {"type": "integer"},
+        "dateString": {"type": "string", "format": "date-time"},
+        "utcOffset": {"type": "integer", "minimum": -840, "maximum": 840},
+        "app": {"const": "glucobite"},
+        "device": {"type": "string", "pattern": "^glucobite(:[a-z0-9_]+)?$"},
+        "sgv": {"type": "integer", "minimum": 0, "maximum": 2000},
+        "gb_mmol": {"type": "number", "minimum": 0},
+        "gb_quality_flag": {"type": ["string", "null"], "maxLength": 32},
+        "gb_missing": {"$ref": "#/$defs/missing"}
+      }
+    }
+  }
+}

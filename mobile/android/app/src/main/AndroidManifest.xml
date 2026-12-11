@@ -1,0 +1,294 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <!-- M306b: Camera for barcode scanning -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <!-- K-R5-3 (majitel 31. 10. 2026 "ano"): plugin camera_android_camerax 0.7.6+1
+         (pres flutter_zxing) deklaruje mikrofon a zapis na uloziste. Skener EAN
+         nenahrava zvuk ani neuklada soubory => obe opravneni z APK odstranit. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" tools:node="remove" />
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" tools:node="remove" />
+    <!-- K-R5-3 / A7e (31. 10. 2026): Zapis plugin zada a slucovani manifestu k nemu samo
+         prida cteni (A7e 31. 10.) => pryc i cteni. -->
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" tools:node="remove" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
+    <!-- Network permissions (required for release builds) -->
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+    <!-- BLE permissions (Libre 3 CGM sensor) -->
+    <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <!-- Legacy BT permissions for Android < 12 -->
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
+    <!-- Foreground service for notifications + background CGM -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <!-- A15 FGS timeout fix (2026-07): dataSync FGS je na targetSdk 35+ capnutý na
+         ~6 h/den (Android 15) → služba přes noc umřela → žádné noční alarmy.
+         Přechod na SPECIAL_USE (průběžný CGM monitoring + časově kritické alarmy;
+         bez 6h capu). -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- 2026-08-31: hypo alarm musí přebít režim Nerušit.
+         POZOR — tohle je jen MARKER (protection level: normal). Samo o sobě
+         nic neuděluje: uživatel musí přístup povolit v systémovém nastavení
+         (Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS) a teprve pak
+         NotificationChannel.setBypassDnd(true) něco udělá — bez toho se
+         hodnota TIŠE zahodí. Viz AlarmDndChannel.kt a alarm_dnd_service.dart.
+         https://developer.android.com/reference/android/Manifest.permission#ACCESS_NOTIFICATION_POLICY -->
+    <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <!-- M93: Battery optimization exemption for background CGM -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <!-- M154: Keep CPU alive for LLU polling in background -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- M135: Health Connect permissions (read-only) -->
+    <uses-permission android:name="android.permission.health.READ_STEPS"/>
+    <uses-permission android:name="android.permission.health.READ_SLEEP"/>
+    <uses-permission android:name="android.permission.health.READ_HEART_RATE"/>
+    <uses-permission android:name="android.permission.health.READ_RESTING_HEART_RATE"/>
+    <uses-permission android:name="android.permission.health.READ_OXYGEN_SATURATION"/>
+    <uses-permission android:name="android.permission.health.READ_TOTAL_CALORIES_BURNED"/>
+    <uses-permission android:name="android.permission.health.READ_EXERCISE"/>
+    <!-- SYAI-HC (11. 11. 2026): glykémie ze Syai přes Health Connect
+         (SyaiHealthConnect.kt) — čte JEN záznamy appky com.syai.tag;
+         čtení na pozadí, aby alarmy běžely i se zavřenou appkou. -->
+    <uses-permission android:name="android.permission.health.READ_BLOOD_GLUCOSE"/>
+    <uses-permission android:name="android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND"/>
+    <!-- NFC permissions (NovoPen 6) -->
+    <uses-permission android:name="android.permission.NFC" />
+    <uses-feature android:name="android.hardware.nfc" android:required="false" />
+    <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
+    <application
+        android:label="GlucoBite"
+        android:name="${applicationName}"
+        android:icon="@mipmap/ic_launcher"
+        android:allowBackup="false"
+        android:fullBackupContent="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:enableOnBackInvokedCallback="false"
+        android:networkSecurityConfig="@xml/network_security_config">
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:taskAffinity=""
+            android:theme="@style/LaunchTheme"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
+            android:hardwareAccelerated="true"
+            android:windowSoftInputMode="adjustResize">
+            <!-- Specifies an Android theme to apply to this Activity as soon as
+                 the Android process has started. This theme is visible to the user
+                 while the Flutter UI initializes. After that, this theme continues
+                 to determine the Window background behind the Flutter UI. -->
+            <meta-data
+              android:name="io.flutter.embedding.android.NormalTheme"
+              android:resource="@style/NormalTheme"
+              />
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+            <!-- AUD7-021: ověřený Android App Link pro reset hesla. autoVerify
+                 přiměje Android při instalaci ověřit
+                 https://<host serveru>/.well-known/assetlinks.json; po ověření
+                 tenhle HTTPS odkaz obslouží VÝHRADNĚ GlucoBite → jiná (škodlivá)
+                 app nemůže zachytit jednorázový reset token (na rozdíl od custom
+                 scheme glucobite:// níže, který si zaregistruje kdokoli).
+                 VYŽADUJE doprovodné SERVEROVÉ kroky (viz
+                 docs/P1-MOBIL-NFC-HARDENING-VYSTUP.md):
+                   1) hostovat /.well-known/assetlinks.json s package
+                      com.glucobite.mobile a SHA-256 podpisového certifikátu APK,
+                   2) posílat reset e-mail jako
+                      https://<host serveru>/reset-password?token=…
+                 Route /reset-password v go_routeru čte token z query parametrů,
+                 takže HTTPS tvar (path=/reset-password) obslouží stávající
+                 obrazovka bez změny Dart kódu. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <!-- VV-B5 (28. 10. 2026): host z GB_API_BASE_URL
+                     (glucobite.config.json, build.gradle.kts); bez configu
+                     neutrální glucobite.example (A2, 29. 10. 2026). -->
+                <data android:scheme="https"
+                    android:host="${gbAppLinkHost}"
+                    android:path="/reset-password" />
+            </intent-filter>
+            <!-- Deep link for password reset (custom scheme) — PONECHÁN jako
+                 zpětně kompatibilní fallback během rolloutu App Links. AUD7-021:
+                 server musí přestat posílat jednorázový token přes tenhle
+                 NEOVĚŘENÝ scheme (přejít na App Link výše + ruční token). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="glucobite" android:host="reset-password" />
+            </intent-filter>
+            <!-- VV-R1 B (29. 10. 2026): odkaz pozvanky clena domacnosti
+                 glucobite://register?invite_code=...[&server=...]. Otevre jen
+                 registraci s predvyplnenym kodem; server se NIKDY nemeni sam
+                 (lib/core/router/prichozi_odkaz.dart). Kod je jednorazovy a
+                 bez hesla k nicemu - neovereny scheme tu staci. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="glucobite" android:host="register" />
+            </intent-filter>
+            <!-- M135+: Health Connect permissions rationale (Android 14-16) -->
+            <intent-filter>
+                <action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+            </intent-filter>
+        </activity>
+        <!-- REQUIRED for Android 14+ Health Connect permission UI -->
+        <activity-alias
+            android:name="ViewPermissionUsageActivity"
+            android:exported="true"
+            android:targetActivity=".MainActivity"
+            android:permission="android.permission.START_VIEW_PERMISSION_USAGE">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW_PERMISSION_USAGE"/>
+                <category android:name="android.intent.category.HEALTH_PERMISSIONS"/>
+            </intent-filter>
+        </activity-alias>
+        <!-- M32: FileProvider for debug log export share -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+        <!-- M135+: Health Connect metadata for permission discovery -->
+        <meta-data
+            android:name="androidx.health.connect.client.HEALTH_CONNECT_METADATA"
+            android:value="true" />
+        <meta-data
+            android:name="health_permissions_plugin_present"
+            android:value="true" />
+        <!-- Don't delete the meta-data below.
+             This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
+        <meta-data
+            android:name="flutterEmbedding"
+            android:value="2" />
+        <!-- M92+M93: Background CGM service — stable config -->
+        <!-- AUD7-020: exported=false. Služba NEMÁ intent-filter a je spouštěna
+             VÝHRADNĚ uvnitř téže app (Flutter start, BootReceiver po restartu,
+             WatchdogReceiver) — všechny běží pod stejným UID, takže ji smí
+             spustit i při exported=false (explicitní intent ze stejné app).
+             Knihovní manifest flutter_background_service ji deklaruje jako
+             exported=true (permisivní default, NEvyžaduje ho); tools:replace to
+             přebíjí na false → menší attack surface BEZ dopadu na background CGM
+             monitoring. (Po buildu ověřit smoke-testem: reboot → služba se
+             znovu rozjede → CGM pollery čtou dál.) -->
+        <service
+            android:name="id.flutter.flutter_background_service.BackgroundService"
+            android:foregroundServiceType="specialUse"
+            android:stopWithTask="false"
+            tools:replace="android:exported"
+            android:exported="false">
+            <!-- A15 FGS timeout fix: specialUse místo dataSync (bez 6h/den capu).
+                 Sideload/studie — na Google Play by tenhle typ podléhal review. -->
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Continuous user-enabled CGM monitoring and time-critical glucose alarm evaluation for diabetes safety" />
+        </service>
+        <!-- ═══ N-ALARM (2026-08-07): PŘESNÉ BUDÍKY — KOŘENOVÁ PŘÍČINA ═══
+             flutter_local_notifications od verze 16 NEDEKLARUJE své broadcast
+             receivery ve vlastním manifestu (viz README pluginu, sekce
+             „AndroidManifest.xml setup"); musí je deklarovat aplikace. GlucoBite
+             je nikdy neměl, takže:
+               * zonedSchedule() NIKDY nic nedoručil — AlarmManager alarm
+                 vystřelil, ale broadcast neměl kam dorazit. Diagnóza z 6/2026
+                 („Samsung/Android 16 zabíjí zonedSchedule") byla proto MYLNÁ;
+                 nefungovalo to na žádném zařízení.
+               * akční tlačítka s showsUserInterface=false („Uložit dávku",
+                 „Odložit", „Vyměnil jsem náplň", „Odložit 19:00/zítra")
+                 nemohla nic udělat — plugin je posílá jako broadcast do
+                 ActionBroadcastReceiver.
+               * naplánované notifikace nepřežily restart telefonu ani
+                 aktualizaci APK (chyběl boot receiver).
+             exported=false: všechny tři jsou volané VÝHRADNĚ pluginem uvnitř
+             téže aplikace (explicitní intent), boot receiver dostává systémové
+             broadcasty, ke kterým exported nepotřebuje. -->
+        <receiver
+            android:exported="false"
+            android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver" />
+        <receiver
+            android:exported="false"
+            android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationBootReceiver">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED"/>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
+                <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+                <action android:name="com.htc.intent.action.QUICKBOOT_POWERON"/>
+            </intent-filter>
+        </receiver>
+        <receiver
+            android:exported="false"
+            android:name="com.dexterous.flutterlocalnotifications.ActionBroadcastReceiver" />
+        <!-- NEW22 (O2, 26. 9. 2026): přijímač mostu Juggluco odstraněn —
+             backlog ⏸️ „Juggluco most — možná někdy". -->
+        <!-- 🔌 SYAI (vlna Syai, S1, 27. 10. 2026): příjem glykémie z oficiální
+             aplikace Syai (Android Intent broadcast, akce podle faktů z
+             dokumentace AndroidAPS; kód vlastní). exported=true: posílá ji
+             JINÁ aplikace (com.syai.tag) — bez toho by zpráva nedorazila.
+             Intent-filter JEN s akcí Syai. Přijímač nic nepočítá, nevolá
+             Flutter ani síť: bez souboru filesDir/syai/zapnuto zprávu zahodí,
+             jinak jen zkontroluje tvar a připíše řádek do fronty. Ověření
+             odesílatele / podpisu = jen VAROVÁNÍ (rozhodnutí majitele 25. 10.),
+             rozsah 0,5–40 mmol/L a čas ověřuje Dart stejně jako u Dexcomu. -->
+        <receiver
+            android:name=".SyaiBroadcastReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="info.nightscout.androidaps.action.SYAI_TAG_APP" />
+            </intent-filter>
+        </receiver>
+        <!-- SYAI-HC (11. 11. 2026): spouštěč čtení Syai z Health Connect při
+             startu procesu (i když proces po restartu telefonu nastartuje jen
+             monitorovací služba). Nic neposkytuje, exported=false. Bez
+             zapnutého Syai a bez oprávnění nic nedělá. -->
+        <provider
+            android:name=".SyaiHealthConnectStart"
+            android:authorities="${applicationId}.syaihcstart"
+            android:exported="false" />
+    </application>
+    <!-- Required to query activities that can process text, see:
+         https://developer.android.com/training/package-visibility and
+         https://developer.android.com/reference/android/content/Intent#ACTION_PROCESS_TEXT.
+
+         In particular, this is used by the Flutter engine in io.flutter.plugin.text.ProcessTextPlugin. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.PROCESS_TEXT"/>
+            <data android:mimeType="text/plain"/>
+        </intent>
+        <!-- U5-7 (2026-10-12): Chrome Custom Tabs pro "Sign in with ChatGPT".
+             Bez tohoto dotazu Android 11+ (package visibility) sluzbu
+             Custom Tabs neuvidi => url_launcher `supportsLaunchMode
+             (inAppBrowserView)` vrati false a prihlaseni se otevre
+             v externim prohlizeci (funguje, ale bez sdileneho prihlaseni). -->
+        <intent>
+            <action android:name="android.support.customtabs.action.CustomTabsService"/>
+        </intent>
+        <!-- M135+: Health Connect package queries (Google + Samsung + system) -->
+        <package android:name="com.google.android.apps.healthdata"/>
+        <package android:name="com.google.android.healthconnect.controller"/>
+        <package android:name="com.samsung.android.wear.shealth"/>
+        <package android:name="com.sec.android.app.shealth"/>
+        <!-- 🔌 SYAI (S1, 27. 10. 2026): bez tohohle Android 11+ (package
+             visibility) aplikaci Syai „neukáže" ⇒ SyaiBroadcastReceiver by
+             nezjistil, že je nainstalovaná a s jakým podpisem ⇒ varování by
+             svítilo vždy. Jen viditelnost jednoho balíčku, žádné oprávnění. -->
+        <package android:name="com.syai.tag"/>
+    </queries>
+</manifest>

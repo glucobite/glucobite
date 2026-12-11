@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://glucobite.app/contracts/donation/v1/health_connect.schema.json",
+  "title": "GlucoBite donation health_connect.json",
+  "description": "Denni souhrny Health Connect (date = puvodni den + shift_days) + tep. NIKDY data_sources (nazvy aplikaci).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["daily", "heartrate"],
+  "properties": {
+    "daily": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["identifier", "date"],
+        "properties": {
+          "identifier": {"type": "string", "pattern": "^[0-9a-f]{32}$"},
+          "date": {"type": "string", "format": "date", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"},
+          "steps": {"type": ["integer", "null"]},
+          "sleep_duration_seconds": {"type": ["integer", "null"]},
+          "sleep_deep_seconds": {"type": ["integer", "null"]},
+          "sleep_rem_seconds": {"type": ["integer", "null"]},
+          "sleep_light_seconds": {"type": ["integer", "null"]},
+          "resting_heart_rate": {"type": ["integer", "null"]},
+          "avg_heart_rate": {"type": ["integer", "null"]},
+          "avg_spo2": {"type": ["number", "null"]},
+          "calories": {"type": ["integer", "null"]}
+        }
+      }
+    },
+    "heartrate": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["identifier", "date", "utcOffset", "bpm"],
+        "properties": {
+          "identifier": {"type": "string", "pattern": "^[0-9a-f]{32}$"},
+          "date": {"type": "integer"},
+          "utcOffset": {"type": "integer", "minimum": -840, "maximum": 840},
+          "bpm": {"type": ["integer", "null"]}
+        }
+      }
+    }
+  }
+}

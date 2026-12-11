@@ -1,0 +1,444 @@
+{
+  "popis": "⭐ B7 (2. 10. 2026): sdílený fixture shody server × mobil — parametry aktivního inzulinu (pravidlo 0.8). Generuje se ze serverové implementace; kontroluje ho pytest (tests/test_iob_parametry_2026_10_02.py) i Dart test (mobile/test/utils/iob_parametry_2026_10_02_test.dart). ocekavane_iob = calculate_iob_at_time zaokrouhlené na 3 desetiny; minut_pred = dávka v čase now − minut_pred.",
+  "predvolby": {
+    "migrace": {
+      "fiasp": {
+        "dia": 240,
+        "peak": 55
+      },
+      "novorapid": {
+        "dia": 300,
+        "peak": 75
+      },
+      "humalog": {
+        "dia": 270,
+        "peak": 65
+      },
+      "apidra": {
+        "dia": 255,
+        "peak": 60
+      },
+      "lyumjev": {
+        "dia": 240,
+        "peak": 50
+      },
+      "other": {
+        "dia": 300,
+        "peak": 75
+      }
+    },
+    "loop": {
+      "fiasp": {
+        "dia": 360,
+        "peak": 55
+      },
+      "lyumjev": {
+        "dia": 360,
+        "peak": 55
+      },
+      "humalog": {
+        "dia": 360,
+        "peak": 75
+      },
+      "apidra": {
+        "dia": 360,
+        "peak": 75
+      },
+      "novorapid": {
+        "dia": 360,
+        "peak": 75
+      },
+      "other": {
+        "dia": 360,
+        "peak": 75
+      }
+    },
+    "aaps": {
+      "fiasp": {
+        "dia": 300,
+        "peak": 55
+      },
+      "lyumjev": {
+        "dia": 300,
+        "peak": 45
+      },
+      "humalog": {
+        "dia": 300,
+        "peak": 75
+      },
+      "apidra": {
+        "dia": 300,
+        "peak": 75
+      },
+      "novorapid": {
+        "dia": 300,
+        "peak": 75
+      },
+      "other": {
+        "dia": 300,
+        "peak": 75
+      }
+    }
+  },
+  "pripady": [
+    {
+      "nazev": "migrace: Fiasp 4 U před 120 min (dnes 0,96)",
+      "predvolba": "migrace",
+      "parametry": null,
+      "davky": [
+        {
+          "amount": 4.0,
+          "minut_pred": 120,
+          "insulin_subtype": "fiasp",
+          "insulin_name": "Fiasp",
+          "insulin_type": "rapid"
+        }
+      ],
+      "ocekavane_iob": 0.957
+    },
+    {
+      "nazev": "loop v1: Fiasp 4 U před 120 min (runbook 1,26)",
+      "predvolba": "loop",
+      "parametry": null,
+      "davky": [
+        {
+          "amount": 4.0,
+          "minut_pred": 120,
+          "insulin_subtype": "fiasp",
+          "insulin_name": "Fiasp",
+          "insulin_type": "rapid"
+        }
+      ],
+      "ocekavane_iob": 1.258
+    },
+    {
+      "nazev": "migrace: Fiasp 12 U před 180 min (dnes 0,54)",
+      "predvolba": "migrace",
+      "parametry": null,
+      "davky": [
+        {
+          "amount": 12.0,
+          "minut_pred": 180,
+          "insulin_subtype": "fiasp",
+          "insulin_name": "Fiasp",
+          "insulin_type": "rapid"
+        }
+      ],
+      "ocekavane_iob": 0.539
+    },
+    {
+      "nazev": "loop v1: Fiasp 12 U před 180 min (runbook 1,38)",
+      "predvolba": "loop",
+      "parametry": null,
+      "davky": [
+        {
+          "amount": 12.0,
+          "minut_pred": 180,
+          "insulin_subtype": "fiasp",
+          "insulin_name": "Fiasp",
+          "insulin_type": "rapid"
+        }
+      ],
+      "ocekavane_iob": 1.376
+    },
+    {
+      "nazev": "migrace: NovoRapid 12 U před 180 min (dnes 1,91)",
+      "predvolba": "migrace",
+      "parametry": null,
+      "davky": [
+        {
+          "amount": 12.0,
+          "minut_pred": 180,
+          "insulin_subtype": "novorapid",
+          "insulin_name": "NovoPen 6",
+          "insulin_type": "rapid"
+        }
+      ],
+      "ocekavane_iob": 1.906
+    },
+    {
+      "nazev": "loop v1: NovoRapid 12 U před 180 min (runbook 2,50)",
+      "predvolba": "loop",
+      "parametry": null,
+      "davky": [
+        {
+          "amount": 12.0,
+          "minut_pred": 180,
+          "insulin_subtype": "novorapid",
+          "insulin_name": "NovoPen 6",
+          "insulin_type": "rapid"
+        }
+      ],
+      "ocekavane_iob": 2.498
+    },
+    {
+      "nazev": "aaps: Lyumjev 5 U před 90 min + Humalog 3 U před 250 min",
+      "predvolba": "aaps",
+      "parametry": null,
+      "davky": [
+        {
+          "amount": 5.0,
+          "minut_pred": 90,
+          "insulin_subtype": "lyumjev",
+          "insulin_name": "Lyumjev",
+          "insulin_type": "rapid"
+        },
+        {
+          "amount": 3.0,
+          "minut_pred": 250,
+          "insulin_subtype": "humalog",
+          "insulin_name": "Humalog",
+          "insulin_type": "rapid"
+        }
+      ],
+      "ocekavane_iob": 1.895
+    },
+    {
+      "nazev": "loop v1: po 330 min ještě působí, po 360 min nic",
+      "predvolba": "loop",
+      "parametry": null,
+      "davky": [
+        {
+          "amount": 6.0,
+          "minut_pred": 330,
+          "insulin_subtype": "novorapid",
+          "insulin_name": "NovoRapid",
+          "insulin_type": "rapid"
+        },
+        {
+          "amount": 6.0,
+          "minut_pred": 360,
+          "insulin_subtype": "fiasp",
+          "insulin_name": "Fiasp",
+          "insulin_type": "rapid"
+        }
+      ],
+      "ocekavane_iob": 0.018
+    },
+    {
+      "nazev": "vlastní: humalog 420/90, apidra 300/60, bez subtypu podle názvu, neznámý ⇒ novorapid",
+      "predvolba": null,
+      "parametry": {
+        "fiasp": {
+          "dia": 300,
+          "peak": 55
+        },
+        "novorapid": {
+          "dia": 390,
+          "peak": 80
+        },
+        "humalog": {
+          "dia": 420,
+          "peak": 90
+        },
+        "apidra": {
+          "dia": 300,
+          "peak": 60
+        },
+        "lyumjev": {
+          "dia": 300,
+          "peak": 45
+        },
+        "other": {
+          "dia": 360,
+          "peak": 75
+        }
+      },
+      "davky": [
+        {
+          "amount": 2.0,
+          "minut_pred": 45,
+          "insulin_subtype": "humalog",
+          "insulin_name": "Pero A",
+          "insulin_type": "rapid"
+        },
+        {
+          "amount": 1.5,
+          "minut_pred": 200,
+          "insulin_subtype": "apidra",
+          "insulin_name": "Pero B",
+          "insulin_type": "rapid"
+        },
+        {
+          "amount": 3.0,
+          "minut_pred": 100,
+          "insulin_subtype": null,
+          "insulin_name": "Fiasp pero",
+          "insulin_type": "rapid"
+        },
+        {
+          "amount": 2.5,
+          "minut_pred": 150,
+          "insulin_subtype": null,
+          "insulin_name": "Moje pero",
+          "insulin_type": "rapid"
+        },
+        {
+          "amount": 10.0,
+          "minut_pred": 60,
+          "insulin_subtype": null,
+          "insulin_name": "Tresiba",
+          "insulin_type": "long"
+        }
+      ],
+      "ocekavane_iob": 3.969
+    },
+    {
+      "nazev": "migrace: více dávek (dashboard)",
+      "predvolba": "migrace",
+      "parametry": null,
+      "davky": [
+        {
+          "amount": 8.0,
+          "minut_pred": 30,
+          "insulin_subtype": "novorapid",
+          "insulin_name": "NovoPen",
+          "insulin_type": "rapid"
+        },
+        {
+          "amount": 2.0,
+          "minut_pred": 95,
+          "insulin_subtype": "fiasp",
+          "insulin_name": "Fiasp",
+          "insulin_type": "rapid"
+        },
+        {
+          "amount": 4.0,
+          "minut_pred": 210,
+          "insulin_subtype": "humalog",
+          "insulin_name": "Humalog",
+          "insulin_type": "rapid"
+        },
+        {
+          "amount": 1.0,
+          "minut_pred": 0,
+          "insulin_subtype": "novorapid",
+          "insulin_name": "NovoPen",
+          "insulin_type": "rapid"
+        }
+      ],
+      "ocekavane_iob": 9.32
+    }
+  ],
+  "validace": [
+    {
+      "insulin_subtype": "fiasp",
+      "dia_min": 200,
+      "peak_min": 55,
+      "chyby": [
+        "dia_mimo_meze",
+        "dia_krok"
+      ],
+      "varovani": []
+    },
+    {
+      "insulin_subtype": "other",
+      "dia_min": 600,
+      "peak_min": 75,
+      "chyby": [
+        "dia_mimo_meze"
+      ],
+      "varovani": []
+    },
+    {
+      "insulin_subtype": "fiasp",
+      "dia_min": 360,
+      "peak_min": 30,
+      "chyby": [
+        "peak_mimo_meze"
+      ],
+      "varovani": []
+    },
+    {
+      "insulin_subtype": "fiasp",
+      "dia_min": 240,
+      "peak_min": 55,
+      "chyby": [],
+      "varovani": [
+        "dia_pod_5h"
+      ]
+    },
+    {
+      "insulin_subtype": "novorapid",
+      "dia_min": 240,
+      "peak_min": 120,
+      "chyby": [
+        "peak_nad_polovinou_dia"
+      ],
+      "varovani": []
+    },
+    {
+      "insulin_subtype": "novorapid",
+      "dia_min": 362,
+      "peak_min": 75,
+      "chyby": [
+        "dia_krok"
+      ],
+      "varovani": []
+    },
+    {
+      "insulin_subtype": "humalog",
+      "dia_min": 360,
+      "peak_min": 77,
+      "chyby": [
+        "peak_krok"
+      ],
+      "varovani": []
+    },
+    {
+      "insulin_subtype": "xyz",
+      "dia_min": 360,
+      "peak_min": 75,
+      "chyby": [
+        "neznamy_subtyp"
+      ],
+      "varovani": []
+    },
+    {
+      "insulin_subtype": "lyumjev",
+      "dia_min": 300,
+      "peak_min": 45,
+      "chyby": [],
+      "varovani": []
+    },
+    {
+      "insulin_subtype": "apidra",
+      "dia_min": 540,
+      "peak_min": 120,
+      "chyby": [],
+      "varovani": []
+    },
+    {
+      "insulin_subtype": "other",
+      "dia_min": 255,
+      "peak_min": 60,
+      "chyby": [],
+      "varovani": [
+        "dia_pod_5h"
+      ]
+    },
+    {
+      "insulin_subtype": "lyumjev",
+      "dia_min": 240,
+      "peak_min": 115,
+      "chyby": [
+        "peak_mimo_meze"
+      ],
+      "varovani": []
+    },
+    {
+      "insulin_subtype": "fiasp",
+      "dia_min": 360,
+      "peak_min": 55,
+      "chyby": [],
+      "varovani": []
+    },
+    {
+      "insulin_subtype": "novorapid",
+      "dia_min": 360,
+      "peak_min": 75,
+      "chyby": [],
+      "varovani": []
+    }
+  ]
+}

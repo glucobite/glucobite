@@ -1,0 +1,48 @@
+{
+  "_poznamka": "Zasady ochrany osobnich udaju servirovane serverem (GET /api/v1/app/privacy, services/privacy_policy.py). Majitel 17. 11. 2026: \"zasady ochrany dat dej na server a ne do appky\". Spravce = provozovatel serveru, jmeno a kontakt jdou z konfigurace (DONATION_CONTROLLER_NAME / DONATION_CONTROLLER_EMAIL) v polich controller_name / controller_email - v textech zadny e-mail natvrdo. Kazde tvrzeni overeno proti kodu (utils/field_crypto.py, services/storage_service.py, routers/report_html.py, services/donation, models/consent_purpose.py). Zmena textu = zvednout version + updated. Vsechny 3 jazyky musi mit stejny pocet oddilu (test).",
+  "version": "1.0.1",
+  "updated": "2026-11-19",
+  "title": "Zásady ochrany osobních údajů",
+  "sections": [
+    {
+      "heading": "Kdo vaše data spravuje",
+      "body": "GlucoBite je software, který si může na vlastní server nainstalovat kdokoli. Vaše data spravuje provozovatel serveru, ke kterému je aplikace připojená (správce). Jeho jméno a kontakt jsou uvedené pod těmito zásadami, pokud je provozovatel v nastavení serveru vyplnil.\n\nData se ukládají na tento server. Jinam odcházejí jen v případech popsaných níže."
+    },
+    {
+      "heading": "Jaká data se zpracovávají",
+      "body": "• Účet: e-mail a heslo. Heslo se ukládá jen jako otisk (hash), ne v čitelné podobě.\n• Léčba: glykémie, inzulin a dávky, jídla a sacharidy, léčba hypoglykémie, nastavení léčby (např. ICR, ISF, cílové hodnoty), senzory, pera a zásoby.\n• Podle toho, co sami zapnete nebo zadáte: fotky jídel, data z hodinek, prstenů a telefonu (Garmin, Oura, Health Connect), krevní tlak, váha, laboratorní hodnoty a nahrané zdravotní dokumenty.\n• Technické a bezpečnostní záznamy (např. přihlášení, export dat, smazání účtu, otevření sdíleného reportu) včetně IP adresy."
+    },
+    {
+      "heading": "K čemu se data používají",
+      "body": "Server data čte v čitelné podobě a používá je pro funkce aplikace: synchronizaci mezi zařízeními, výpočty (např. aktivní inzulin, kalkulačka dávky, statistiky), upozornění a reporty. V aplikaci vidí každý účet jen svá vlastní data.\n\nK vývoji a tréninku modelů se vaše data použijí jen s vaším zvláštním souhlasem (viz Dobrovolné souhlasy)."
+    },
+    {
+      "heading": "Šifrování",
+      "body": "• Přenos: spojení mezi aplikací a serverem je šifrované (HTTPS), pokud ho provozovatel serveru nastavil — běžné nasazení ho má.\n• Na serveru se zašifrovaně (klíčem, který má jen server) ukládají: fotky jídel, nahrané zdravotní dokumenty, přihlašovací údaje a tokeny k propojeným službám (Dexcom, LibreLinkUp, Garmin, Oura), texty odeslaných upozornění, volný text technických záznamů aplikace (obsah událostí, zprávy a výpisy chyb; druh chyby, obrazovka, verze a čas zůstávají čitelné) a uložené podklady reportů.\n• Ostatní data (např. glykémie, inzulin, jídla a nastavení léčby) server potřebuje pro výpočty, proto je v databázi zvlášť nešifruje. Jejich ochrana na disku závisí na provozovateli serveru (např. šifrování disku).\n• V telefonu je databáze aplikace šifrovaná (SQLCipher) a klíč je uložený v zabezpečeném úložišti telefonu. Chraňte přesto telefon zámkem obrazovky."
+    },
+    {
+      "heading": "Propojené služby a vyhledávání potravin",
+      "body": "• Když propojíte Dexcom, LibreLinkUp, Garmin nebo Oura, server se k těmto službám připojuje za vás a stahuje z nich vaše data. Platí pro to i podmínky těchto služeb. Data z Health Connect posílá na server aplikace v telefonu.\n• Při hledání potraviny podle názvu nebo čárového kódu se server ptá veřejných databází potravin (Open Food Facts, případně USDA). Odchází jen hledaný text nebo kód, ne vaše zdravotní data.\n• Pokud se v aplikaci přihlásíte k ChatGPT (asistent katalogu jídel), posílá telefon do ChatGPT jen text, který napíšete, fotku, kterou sami přiložíte, a případně názvy jídel z vašeho katalogu — nikdy glykémie ani dávky."
+    },
+    {
+      "heading": "Sdílení reportu s lékařem",
+      "body": "Report pro lékaře se sdílí odkazem, který si sami vytvoříte. Kdo odkaz má, otevře report bez přihlášení. Odkaz platí omezenou dobu (výchozí nastavení serveru je 48 hodin), můžete ho dříve zrušit a každé otevření se zaznamená. Data pak putují tam, kam odkaz pošlete."
+    },
+    {
+      "heading": "Dobrovolné souhlasy",
+      "body": "Následující zpracování probíhá jen s vaším výslovným souhlasem, který můžete kdykoli odvolat v Menu → Nastavení → Souhlasy a soukromí dat:\n• Automatická diagnostika chyb aplikace — technický popis chyb. Odvoláním souhlasu se tyto záznamy smažou.\n• Hlášení pádů — odešle se e-mailem na adresu, kterou nastavil provozovatel serveru. Zdravotní hodnoty se z hlášení odstraňují.\n• Trénink modelů — použití pseudonymizovaných dat k vývoji a zlepšování předpovědních modelů.\n• Darování dat pro výzkum — zvláštní a dobrovolné. Data jsou pseudonymizovaná (ne anonymní) a zašifrovaná tak, že je přečte jen příjemce výzkumu. Bez souhlasu se nic nedaruje, výpočet dávky ani upozornění se tím nemění a darování můžete kdykoli odvolat. Podrobnosti najdete v Menu → Nastavení → Darovat data pro výzkum."
+    },
+    {
+      "heading": "Vaše práva",
+      "body": "V Menu → Nastavení → Moje data a účet si můžete kdykoli stáhnout kompletní kopii svých dat, účet dočasně deaktivovat (vratně) nebo účet i s daty nevratně smazat. Smazání vyžaduje potvrzení heslem. V zálohách serveru mohou data zůstat ještě po dobu, kterou určuje provozovatel.\n\nS dalšími žádostmi (oprava, omezení zpracování, námitka) se obracejte na správce. Máte také právo podat stížnost u dozorového úřadu pro ochranu osobních údajů."
+    },
+    {
+      "heading": "Co GlucoBite nedělá",
+      "body": "• Nepoužívá end-to-end šifrování — provozovatel serveru má k datům technicky přístup a vůči němu vaše data nejsou anonymní.\n• Data neprodává a server je nepředává třetím stranám pro jejich vlastní účely.\n• Aplikace neobsahuje reklamy ani reklamní sledování."
+    },
+    {
+      "heading": "Změny zásad",
+      "body": "Server zobrazuje vždy aktuální znění zásad. Při změně se zvýší verze a změní datum aktualizace."
+    }
+  ]
+}

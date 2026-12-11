@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://glucobite.app/contracts/donation/v1/gb_alerts.schema.json",
+  "title": "GlucoBite donation gb_alerts.json (upozorneni a zmeskane bolusy)",
+  "description": "Jen typ a vysledek. NIKDY titulek, text ani extra notifikace.",
+  "type": "array",
+  "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["identifier", "date", "dateString", "utcOffset", "type"],
+    "properties": {
+      "identifier": {"type": "string", "pattern": "^[0-9a-f]{32}$"},
+      "date": {"type": "integer"},
+      "dateString": {"type": "string", "format": "date-time"},
+      "utcOffset": {"type": "integer", "minimum": -840, "maximum": 840},
+      "type": {"type": "string", "maxLength": 40},
+      "outcome": {"type": ["string", "null"], "maxLength": 20},
+      "gb_source": {"enum": ["notification_log", "missed_bolus_events"]},
+      "gb_cgm_value": {"type": ["number", "null"]},
+      "gb_threshold": {"type": ["number", "null"]},
+      "gb_severity": {"type": ["string", "null"], "maxLength": 10},
+      "gb_cgm_rise_mmol": {"type": ["number", "null"]},
+      "gb_confirmed": {"type": ["boolean", "null"]},
+      "gb_linked_meal_uid": {"type": "string", "pattern": "^[0-9a-f]{32}$"},
+      "gb_missing": {
+        "type": "object",
+        "additionalProperties": {"type": "string", "pattern": "^[a-z0-9_]+$"}
+      }
+    }
+  }
+}

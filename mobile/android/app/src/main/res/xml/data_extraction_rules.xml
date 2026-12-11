@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  M66 (audit 2026-09-23, vlna V4-F2, 26. 9. 2026): NIC se nezálohuje ani
+  nepřenáší na nový telefon.
+
+  Proč: `allowBackup="false"` (AndroidManifest) u appky s targetSdk >= 31
+  ⛔ NEVYPÍNÁ přenos zařízení → zařízení (Samsung Smart Switch, Google
+  „zkopírovat data"). Dřív tu bylo vyloučené jen `sharedpref`, takže se mohl
+  přenést zašifrovaný soubor databáze (glucobite.sqlite) BEZ klíče (klíč je
+  v Keystore a ten se nepřenáší). Na novém telefonu by ho appka nepřečetla
+  a odložila do karantény. Příručka `docs/prirucka/60-CO-PREZIJE-PREINSTALACI.md`
+  slibuje „žádný přenos na nový telefon" – tady se to teprve opravdu drží.
+
+  ⭐ Pravdu má server: po přihlášení na novém telefonu se data stáhnou zpět.
+  ⛔ Nic z toho se netýká alarmů ani klíčů (klíče se nikdy nerotují).
+  Vyloučeny jsou všechny domény, které Android zná (včetně device_* =
+  úložiště chráněné zařízením).
+-->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="root" path="." />
+        <exclude domain="file" path="." />
+        <exclude domain="database" path="." />
+        <exclude domain="sharedpref" path="." />
+        <exclude domain="external" path="." />
+        <exclude domain="device_root" path="." />
+        <exclude domain="device_file" path="." />
+        <exclude domain="device_database" path="." />
+        <exclude domain="device_sharedpref" path="." />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="root" path="." />
+        <exclude domain="file" path="." />
+        <exclude domain="database" path="." />
+        <exclude domain="sharedpref" path="." />
+        <exclude domain="external" path="." />
+        <exclude domain="device_root" path="." />
+        <exclude domain="device_file" path="." />
+        <exclude domain="device_database" path="." />
+        <exclude domain="device_sharedpref" path="." />
+    </device-transfer>
+</data-extraction-rules>

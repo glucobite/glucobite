@@ -1,0 +1,192 @@
+{#
+  ⚠️ Uvnitř `{% set %}` níž ⛔ NESMÍ být Jinja komentář `{# … #}` — parser
+  spadne na `unexpected char '#'`. Poznámky proto patří sem, nad makro.
+
+  ⭐ 2026-09-02: přibyl překlad stavu `error`. Byl v `policy.CRITICAL_STATES`
+  a `styles.css` ho odjakživa barvil červeně, ale tady CHYBĚL, takže by se
+  vykreslil fallbackem jako „❔ error". Přidán kvůli kartě záloh, kde
+  „⛔ víme o poruše" musí být na první pohled něco jiného než „❔ nevíme" —
+  jsou to dva různé stavy a dva různé postupy.
+#}
+{#
+  ⭐ 2026-09-18 — `not_started` PŘIBYL DO TÉHLE SDÍLENÉ MAPY.
+  Do té doby žil jen v lokální mapě `patients.html`, takže ho ostatní stránky
+  ⛔ neuměly použít a sahaly po `not_instrumented`.
+
+  ⛔⛔ ROZDÍL, KVŮLI KTERÉMU TO NENÍ TOTÉŽ:
+    · `not_instrumented` = **my to neměříme** (backend to nesbírá) ⇒ JE ve
+      `WARNING_STATES` ⇒ ⚠️ barví platformu. A správně — chybějící měřidlo
+      je NÁŠ nedodělek.
+    · `not_started`      = **měříme, ale ono to ještě nezačalo** ⇒ ⛔ NENÍ ani
+      ve `WARNING_STATES`, ani v `CRITICAL_STATES` ⇒ ⭐ platformu ⛔ nebarví.
+      Prázdná studie ⛔ není porucha dohledu.
+
+  🪤 NÁLEZ 18. 9. 2026: `/study` svítilo **natrvalo oranžově** kvůli větě
+  „Timeline zatím nemá body" — studie ⛔ nikdy nezačala (0 účtů), takže ta
+  žlutá tam měla svítit **do nekonečna**. ⇒ Přesně ta „trvale oranžová
+  platforma", která naučí člověka barvu přehlížet.
+  📌 Táž úvaha jako ⚪ `not_configured` u zdrojů (D-03, 9. 9. 2026).
+  🔒 Hlídá `tests/test_not_started_nebarvi_platformu_2026_09_18.py`.
+
+  ⚠️⚠️ DVĚ PASTI Z TÉHOŽ DNE, obě chycené testy — ⛔ ne okem:
+
+  1. Tenhle komentář stál nejdřív **uvnitř** výrazu `set statuses = ...`.
+     Jinja uvnitř výrazu komentář ⛔ nedovolí ⇒ celý dohled spadl na
+     `TemplateSyntaxError: unexpected char`. ⇒ Vysvětlení patří **NAD**
+     `set`, ⛔ nikdy dovnitř.
+  2. ⭐⭐ A pak podruhé: v opraveném textu byla **doslova napsaná dvojice
+     znaků, která komentář ukončuje**. Komentář se tím zavřel uprostřed,
+     zbytek věty se stal šablonou a `set` na dalším řádku se začal parsovat
+     jako skutečná značka ⇒ `Expected an expression`.
+     ⇒ ⛔ **V komentáři o syntaxi se ta syntaxe ⛔ nesmí napsat doslova.**
+     Popisuj ji slovy, ⛔ ne znaky. (Táž třída jako `"@` na sloupci 0
+     v nápovědě `deploy-backend.ps1` — *nápověda o pasti, která tu past
+     sama spustí*.)
+#}
+{#
+  🔴 2026-09-22: `critical` v téhle tabulce do dneška CHYBĚLO, i když ho
+  `policy.CRITICAL_STATES` i `styles.css` (`.state-critical` = červená) znají
+  a řádky ho už posílaly (`reconsent.po_lhute` od 18. 9.). ⇒ Padalo to do
+  fallbacku a vykreslilo se ❔ „critical“ — tedy IKONA NEJISTOTY nad
+  PROKÁZANÝM stavem. ⭐⭐ *Nejhorší překlad je ten, který otočí význam.*
+  ⚠️ Jinja komentář ⛔ NEPATŘÍ dovnitř `{% raw %}{% set %}{% endraw %}` výrazu — shodil by šablonu.
+#}
+{% macro status_badge(state) -%}
+  {% set statuses = {
+    'ok': ('✅', 'V pořádku', 'Zdroj odpovídá a data jsou čerstvá.'),
+    'error': ('⛔', 'Nefunguje', 'Prokázaná porucha — dohled ji naměřil, nejde o nejistotu. Vyžaduje zásah.'),
+    'stale': ('⏳', 'Zastaralé', 'Data dorazila, ale jsou starší než práh čerstvosti — neber je jako aktuální.'),
+    'degraded': ('⚠️', 'Zhoršené', 'Zdroj částečně funguje nebo data stárnou. Sledujte, ať nespadne.'),
+    'unknown': ('❔', 'Neznámé', 'Zdroj neodpověděl. Dashboard raději přizná „nevím“, než aby ukázal falešné OK.'),
+    'suppressed': ('🔒', 'Skryto kvůli soukromí', 'Backend tenhle souhrn odmítl vydat. ⭐ Od 2026-09-18 už k tomu v provozu nemá důvod (práh k≥5 byl sundán a nahrazen anonymizací) — když tenhle odznak vidíte, běží starší backend nebo se suppression vrátila.'),
+    'not_instrumented': ('🚧', 'Zatím neměříme', 'Tuhle věc backend ještě nesbírá.'),
+    'not_started': ('🕓', 'Ještě nezačalo', 'Měřidlo funguje — jen tahle věc zatím nezačala. ⛔ Není to porucha a platformu to záměrně nebarví.'),
+    'conflict': ('❗', 'Rozpor zdrojů', 'Dva zdroje říkají různé věci — nutno prověřit.'),
+    'critical': ('🔴', 'Kritické', 'Prokázaný stav, který se musí řešit — ⛔ není to nejistota.'),
+    'armed': ('✅', 'Zapnuto a funguje', 'Hlídač alertů běží a webhook je nastavený.'),
+    'off': ('⏸️', 'Vypnuto vědomě', 'ALERTING_ENABLED=false — nikdo na to nezapomněl, je to teď záměrně vypnuté.'),
+    'misconfigured': ('❗', 'Zapnuto, ale NEFUNGUJE', 'Alerting je zapnutý, ale hlídač se nepostavil (chybí/špatný secret) — nechodí nic.'),
+    'configured': ('✅', 'Vidí to tenhle kontejner', 'Secret je v běžícím kontejneru čitelný a kanál se použije.'),
+    'not_configured': ('➖', 'Nevidí to tenhle kontejner', 'Buď se nikdy nezaložilo, nebo secret na hostu existuje, ale nedostal se dovnitř mountem — porovnejte s tím, co jste sami nastavili.')
+  } %}
+  {% set info = statuses.get(state, ('❔', state or 'Neznámé', 'Stav nemá známý překlad; ověřte kódový stav.')) %}
+  <span class="status-badge state-{{ state or 'unknown' }}" title="{{ info[2] }}" aria-label="Stav: {{ info[1] }}">{{ info[0] }} {{ info[1] }}</span>
+{%- endmacro %}
+
+{#
+  ⭐ VERDIKT KOMPATIBILITY VERZÍ — čtyři stavy, ⛔ ne dva.
+     ✅ v pořádku · ⚠️ starší vydání — viz omezení ·
+     ⛔ známá závada — viz omezení · ❔ NEVÍME
+     (UX01, 26. 9. 2026: štítek ⚠️ se dřív jmenoval „starší, ale funguje" —
+     ⛔ nesmí slibovat funkčnost; ⛔ známá závada je nový verdikt. Makro
+     vykresluje obecně z icon/label/css, proto se tu kód neměnil.)
+
+  Vstup je slovník z `app/versions.py` (`app_version_verdict` /
+  `backend_version_verdict` / `widget_version_verdict`) — tam žije matice
+  i všechny texty, aby obrazovka a poplach nemohly říkat každý něco jiného.
+
+  ⛔ ZÁMĚRNĚ `patient-flag`, ⛔ NE `status_badge`: `dashboard.js` počítá stav
+  celé platformy z tříd `status-badge.state-*` a `policy.WARNING_STATES`
+  obsahuje `unknown`. Kdyby „❔ nevíme, jakou má verzi" bylo status-badge,
+  zežloutla by kvůli němu celá platforma — a to u telefonu, který se ještě
+  jen neozval, ⛔ není pravda. Číslo verze nesmí barvit provozní stav
+  (rozhodnutí 0.1 v příručce 40: varovat, nikdy neblokovat).
+#}
+{#
+  ⭐ 2026-09-10: `note_html` / `note_plain` (viz `app/versions.py`, oddíl 5).
+  Poznámky v matici jsou psané markdownem; do 1.11.3 se vypisovaly DOSLOVA
+  i s `**`. ⛔ Řešením ⛔ NENÍ `|safe`: `note_html` escapuje celý vstup a
+  teprve pak udělá <strong>/<code>, takže z dat ⛔ nemá jak vylézt značka.
+  ⚠️ V `title=` musí být `note_plain` — v atributu by se HTML vypsalo doslova.
+#}
+{% macro version_verdict(verdict, show_note=false) -%}
+  <span class="patient-flag {{ verdict.css }}" title="{{ verdict.note | note_plain }}" aria-label="Kompatibilita: {{ verdict.label }}">{{ verdict.icon }} {{ verdict.label }}</span>
+  {%- if show_note %} <span class="chart-note">{{ verdict.note | note_html }}</span>{% endif -%}
+{%- endmacro %}
+
+{#
+  Verze + verdikt na jednom řádku. `value` se ⛔ NIKDY nenahrazuje pomlčkou:
+  „—" se čte jako změřená nepřítomnost, kdežto tady jde o „nedorazilo nic".
+#}
+{% macro version_line(label, code, value, verdict, show_note=true) -%}
+<p class="version-line">
+  <span class="metric-label">{{ label }}</span>
+  <code class="metric-code">{{ code }}</code>
+  <span class="version-value">{{ value if value else 'nedorazilo nic' }}</span>
+  {{ version_verdict(verdict) }}
+  {%- if show_note %} <span class="chart-note">{{ verdict.note | note_html }}</span>{% endif -%}
+</p>
+{%- endmacro %}
+
+{% macro help_bubble(label, text) -%}
+  <details class="metric-help">
+    <summary aria-label="Vysvětlení metriky {{ label }}">?</summary>
+    <div role="note">{{ text }}</div>
+  </details>
+{%- endmacro %}
+
+{% macro local_time(value, style='datetime') -%}
+  {% if value %}<time class="js-prague-time" datetime="{{ value }}" title="UTC: {{ value }}" data-time-style="{{ style }}">{{ value }}</time>{% else %}—{% endif %}
+{%- endmacro %}
+
+{% macro iqr_range(value) -%}
+  {% if value is sequence and value is not string and value | length == 2 %}{{ value[0] }}–{{ value[1] }}{% else %}—{% endif %}
+{%- endmacro %}
+
+{% macro metric_card(label, code, value, help, state=none, suffix='') -%}
+<article class="metric-card{% if state %} state-{{ state }}{% endif %}">
+  <header class="metric-heading">
+    <span class="metric-label">{{ label }}</span>
+    {{ help_bubble(label, help) }}
+  </header>
+  <code class="metric-code">{{ code }}</code>
+  <strong class="metric-value">{{ value if value is not none else '—' }}{{ suffix }}</strong>
+  {% if state %}{{ status_badge(state) }}{% endif %}
+</article>
+{%- endmacro %}
+
+{% macro metric_row(label, code, value, help, state=none) -%}
+<div class="metric-row{% if state %} state-{{ state }}{% endif %}">
+  <div class="metric-row-name"><span class="metric-label">{{ label }}</span><code class="metric-code">{{ code }}</code></div>
+  <strong class="metric-row-value">{{ value if value is not none else '—' }}</strong>
+  {% if state %}{{ status_badge(state) }}{% endif %}
+  {{ help_bubble(label, help) }}
+</div>
+{%- endmacro %}
+
+{% macro source_state(source, label) -%}
+<div class="source-state state-{{ source.state }}" role="status">
+  <div><strong>{{ label }}</strong><code class="metric-code">state · {{ source.state }}</code></div>
+  {{ status_badge(source.state) }}
+  <span class="source-time">čerstvost {{ source.freshness }} · platné k {{ local_time(source.as_of) }}</span>
+  {% if source.error_code %}<code>error_code · {{ source.error_code }}</code>{% endif %}
+</div>
+{%- endmacro %}
+
+{#
+  ⭐ 2026-09-18: `suppressed` už ⛔ NENÍ běžný provozní stav — práh k≥5 byl
+  sundán a nahrazen anonymizací (`admin_dashboard_service.K_THRESHOLD`).
+  ⛔ Větev se ⛔ NERUŠÍ: pořád ji umí poslat starší backend a je to jediná
+  cesta zpátky, kdyby se `AGGREGATE_K_SUPPRESSION` vrátilo na `True`.
+  ⚠️ Text ale ⛔ nesmí tvrdit „kohorta je pod prahem" — dnes už to ⛔ není důvod.
+#}
+{% macro unavailable(source) -%}
+  {% if source.state == 'suppressed' %}
+    {{ empty_state('suppressed', 'Backend souhrn nevydal', 'Skryté hodnoty se ⛔ nedopočítávají ani nezobrazují jako nula. ⭐ Od 2026-09-18 by tenhle stav v provozu vzniknout neměl — práh k≥5 je sundaný a nahrazený anonymizací.') }}
+  {% elif source.data is none %}
+    {{ empty_state(source.state or 'unknown', 'Data nejsou dostupná', 'Žádné náhradní nuly ani falešné OK.', source.state) }}
+  {% endif %}
+{%- endmacro %}
+
+{% macro empty_state(state, title, message, code=none, level='h3') -%}
+<section class="empty-state state-{{ state }}" role="{{ 'alert' if state in ['unknown','error','conflict'] else 'status' }}" aria-label="{{ title }}">
+  {{ status_badge(state) }}
+  <{{ level }}>{{ title }}</{{ level }}>
+  {% if code %}<code class="metric-code">{{ code }}</code>{% endif %}
+  <p>{{ message }}</p>
+</section>
+{%- endmacro %}
+
+<!-- EOF buffer for OneDrive integrity. -->
+<!-- .............................................. -->
+<!-- .............................................. -->

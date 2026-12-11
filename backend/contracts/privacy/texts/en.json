@@ -1,0 +1,48 @@
+{
+  "_poznamka": "Zasady ochrany osobnich udaju servirovane serverem (GET /api/v1/app/privacy, services/privacy_policy.py). Majitel 17. 11. 2026: \"zasady ochrany dat dej na server a ne do appky\". Spravce = provozovatel serveru, jmeno a kontakt jdou z konfigurace (DONATION_CONTROLLER_NAME / DONATION_CONTROLLER_EMAIL) v polich controller_name / controller_email - v textech zadny e-mail natvrdo. Kazde tvrzeni overeno proti kodu (utils/field_crypto.py, services/storage_service.py, routers/report_html.py, services/donation, models/consent_purpose.py). Zmena textu = zvednout version + updated. Vsechny 3 jazyky musi mit stejny pocet oddilu (test).",
+  "version": "1.0.1",
+  "updated": "2026-11-19",
+  "title": "Privacy policy",
+  "sections": [
+    {
+      "heading": "Who manages your data",
+      "body": "GlucoBite is software that anyone can install on their own server. Your data is managed by the operator of the server the app is connected to (the controller). Their name and contact are shown below this policy if the operator has filled them in in the server settings.\n\nYour data is stored on this server. It leaves the server only in the cases described below."
+    },
+    {
+      "heading": "What data is processed",
+      "body": "• Account: e-mail and password. The password is stored only as a hash, never in readable form.\n• Treatment: glucose, insulin and doses, meals and carbohydrates, hypoglycaemia treatment, treatment settings (e.g. ICR, ISF, targets), sensors, pens and supplies.\n• Depending on what you turn on or enter yourself: meal photos, data from watches, rings and the phone (Garmin, Oura, Health Connect), blood pressure, weight, lab values and uploaded health documents.\n• Technical and security records (e.g. sign-in, data export, account deletion, opening a shared report), including the IP address."
+    },
+    {
+      "heading": "What the data is used for",
+      "body": "The server reads the data in readable form and uses it for the app's features: syncing between devices, calculations (e.g. active insulin, dose calculator, statistics), alerts and reports. In the app, each account sees only its own data.\n\nYour data is used to develop and train models only with your separate consent (see Voluntary consents)."
+    },
+    {
+      "heading": "Encryption",
+      "body": "• In transit: the connection between the app and the server is encrypted (HTTPS) if the server operator has set it up — a standard installation has it.\n• On the server, the following are stored encrypted (with a key that only the server holds): meal photos, uploaded health documents, sign-in details and tokens for connected services (Dexcom, LibreLinkUp, Garmin, Oura), texts of sent alerts, the free text of the app's technical records (event contents, error messages and stack traces; the error type, screen, version and time remain readable), and stored report data.\n• Other data (e.g. glucose, insulin, meals and treatment settings) is needed by the server for calculations, so it is not separately encrypted in the database. Its protection on disk depends on the server operator (e.g. disk encryption).\n• On the phone, the app database is encrypted (SQLCipher) and the key is kept in the phone's secure storage. Still, protect your phone with a screen lock."
+    },
+    {
+      "heading": "Connected services and food search",
+      "body": "• When you connect Dexcom, LibreLinkUp, Garmin or Oura, the server connects to these services on your behalf and downloads your data from them. Their own terms also apply. Health Connect data is sent to the server by the app on your phone.\n• When you search for a food by name or barcode, the server queries public food databases (Open Food Facts, possibly USDA). Only the search text or code is sent, not your health data.\n• If you sign in to ChatGPT in the app (meal catalogue assistant), the phone sends to ChatGPT only the text you type, a photo you attach yourself, and possibly the names of meals from your catalogue — never glucose values or doses."
+    },
+    {
+      "heading": "Sharing a report with your doctor",
+      "body": "A report for your doctor is shared via a link you create yourself. Anyone who has the link can open the report without signing in. The link is valid for a limited time (the server default is 48 hours), you can revoke it earlier, and every opening is recorded. The data then goes wherever you send the link."
+    },
+    {
+      "heading": "Voluntary consents",
+      "body": "The following processing takes place only with your explicit consent, which you can withdraw at any time in Menu → Settings → Consents and data privacy:\n• Automatic app error diagnostics — a technical description of errors. Withdrawing consent deletes these records.\n• Crash reports — sent by e-mail to the address set by the server operator. Health values are removed from the report.\n• Model training — use of pseudonymised data to develop and improve prediction models.\n• Data donation for research — separate and voluntary. The data is pseudonymised (not anonymous) and encrypted so that only the research recipient can read it. Without consent nothing is donated, the dose calculation and alerts do not change, and you can withdraw the donation at any time. Details are in Menu → Settings → Donate data for research."
+    },
+    {
+      "heading": "Your rights",
+      "body": "In Menu → Settings → My data and account you can at any time download a complete copy of your data, temporarily deactivate your account (reversible) or permanently delete your account together with your data. Deletion requires confirmation with your password. Data may remain in server backups for a period set by the operator.\n\nFor other requests (correction, restriction of processing, objection) contact the controller. You also have the right to lodge a complaint with a data protection supervisory authority."
+    },
+    {
+      "heading": "What GlucoBite does not do",
+      "body": "• It does not use end-to-end encryption — the server operator has technical access to the data, and your data is not anonymous to them.\n• It does not sell data, and the server does not pass it to third parties for their own purposes.\n• The app contains no ads and no advertising tracking."
+    },
+    {
+      "heading": "Changes to this policy",
+      "body": "The server always shows the current version of this policy. When it changes, the version number goes up and the update date changes."
+    }
+  ]
+}

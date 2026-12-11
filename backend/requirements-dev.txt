@@ -1,0 +1,93 @@
+# AUD8-021 (2026-08-04): prosly OSV vsechny piny. Jedine, co ma CVE, je
+# pytest 8.1.1 (CVE-2025-71176). NEMENIM to v teto vlne zamerne: je to
+# VYVOJOVA zavislost, ktera se nedostane do produkcniho image (Dockerfile
+# instaluje jen requirements.txt), a vymena test runneru soucasne s upgradem
+# frameworku by zamlzila, co presne zpusobilo pripadny rozdil ve vysledcich.
+# Patri to do stejne vlny jako AUD8-045 (pip-audit / SBOM / pravidelna obnova).
+# Stejna kategorie: requirements-ml.txt (offline, mimo produkci) ma pyarrow
+# CVE-2026-25087 a setuptools CVE-2026-59890.
+pytest==8.1.1
+pytest-asyncio==0.23.5
+pytest-cov==4.1.0
+# 🔴 DOPLNĚNO 17. 9. 2026 — sada se poprvé zasekla na víc než 10 minut a
+# ⛔ nebylo poznat NA ČEM. Bez časového stropu se zaseknutý test tváří úplně
+# stejně jako pomalý test — a člověk čeká.
+# ⭐⭐ PRAVIDLO (stejné jako u alarmů): *„Nevím, jestli to běží, nebo visí"
+# je nepřijatelný stav. Pojistka musí selhat NAHLAS, ⛔ ne mlčet donekonečna.*
+# ⚠️ 300 s je ŠTĚDRÉ schválně: `test_migrations.py` projede 83 migrací nahoru
+#    i dolů a to legitimně trvá minuty. ⛔ Nesnižovat bez změření.
+# 🪤 POUŽITÍ — ⛔ NESTAČÍ samotné `--timeout`:
+#     --timeout=300 --timeout-method=thread
+# Výchozí metoda je `signal` (SIGALRM). Ta umí přerušit smyčku v Pythonu,
+# ⛔ ale NE čekání uvnitř céčkového ovladače databáze. A přesně tam se to
+# 17. 9. zaseklo (`test_migrations.py` čekal na zámek při DROP TABLE).
+# ⭐⭐ *Pojistka, která neumí přerušit TEN případ, kvůli kterému ji zavádíš,
+# je jen další věc, co mlčí.*
+# ⛔ Nezapínáme natvrdo v `pytest.ini` — u dlouhých výzkumných běhů to jde
+#    takhle vypnout.
+pytest-timeout==2.3.1
+httpx==0.27.0                      # test klient
+aiosqlite==0.20.0                  # in-memory DB pro testy
+# 🔴 DOPLNĚNO 17. 9. 2026 — `tests/test_migrations.py:34` dělá `import psycopg2`
+# a ověřuje jím, že je k dispozici SYNCHRONNÍ ovladač. Alembic totiž staví
+# schéma přes DDL, které ⛔ neumí async `asyncpg` (ten je v produkci).
+# 🪤 Chybělo to ve VŠECH requirements souborech ⇒ testy migrací nikdy neběžely
+#    nikde — ani v CI, ani na serveru. Doloženo 6 chybami `No module named
+#    'psycopg2'` při prvním úplném běhu sady.
+# ⭐ `-binary` varianta = předkompilované, ⛔ nepotřebuje překladač ani libpq-dev.
+# ✅ Produkce se to nedotýká: `Dockerfile` bere jen `requirements.txt`.
+psycopg2-binary==2.9.9
+anyio==4.3.0
+ruff==0.3.2                        # linter
+pre-commit==3.7.0
+tzdata                             # Windows: ZoneInfo tz databáze (Linux/Docker ji má systémově)
+
+# 🔴 PŘIDÁNO 17. 9. 2026 — bez toho se ⛔ NESESBÍRAJÍ dva testy:
+#     tests/test_model_c_risk.py   tests/test_model_c_risk_v2.py
+# `services/model_c_risk.py` importuje sklearn NA ÚROVNI MODULU (řádky 16–23),
+# takže při chybějícím balíku padá už import test souboru — ⛔ ne jednotlivý
+# test. ⇒ `Interrupted: N errors during collection` a NIC z té sady neběží.
+#
+# 🪤 Do 17. 9. to bylo v `requirements-ml.txt`, který CI ⛔ neinstaluje
+# (`pip install -r requirements.txt -r requirements-dev.txt`).
+# ⇒ Ty dva testy tedy **nikdy neběžely ani v CI, ani na serveru** — a přitom
+# byly v repu a v seznamu souborů vypadaly jako pokrytí.
+# ⭐⭐ PRAVIDLO: *Test, který se nedá sesbírat, je horší než žádný.*
+#
+# ⭐ Pin je SHODNÝ s `requirements-ml.txt`. ⛔ Když se mění tam, měň i tady,
+#    jinak bude CI testovat jinou verzi, než na které se model počítá.
+# ✅ Produkce se to nedotýká: `Dockerfile` instaluje jen `requirements.txt`.
+scikit-learn==1.7.2
+
+# 🔴 DOPLNĚNO 17. 9. 2026 (druhé kolo) — po prvním běhu zbylo 10 chyb sběru.
+# Naměřený důvod, ⛔ ne odhad:
+#     E   ModuleNotFoundError: No module named 'pandas'
+#     E   ModuleNotFoundError: No module named 'pyarrow'
+# Potřebuje je 10 testů Modelu B/C přes `backend/scripts/` (datové kontrakty,
+# audity bezpečnosti, kalibrace, noční přehledy).
+#
+# ❓ ROZHODNUTÍ MAJITELE 17. 9. 2026: *„Model B a C sice teď částečně parkují
+#    a čeká se na víc dat od testerů, ale budeme na nich dál pracovat,
+#    takže jednoznačně jdeme do toho."*
+# ⇒ ⭐ Testy živého výzkumu MAJÍ běžet. Alternativa (označit je za offline)
+#    by je nechala ležet v repu jako **falešné pokrytí**.
+#
+# ⚠️ CO SE VĚDĚLO O RIZIKU, než se to rozhodlo:
+#  * CI běží na **jednorázovém stroji u GitHubu** — ⛔ nemá přístup k serveru,
+#    k datům pacienta ani do appky.
+#  * `pyarrow` má otevřené CVE-2026-25087, `setuptools` CVE-2026-59890.
+#    ⭐ Díra je nebezpečná, jen když jí projde ÚTOČNÍKŮV vstup; tady ty
+#    knihovny čtou **naše vlastní testovací data**. ⇒ Riziko nízké.
+#  * ⛔ Do produkce se to nedostane — `Dockerfile` bere jen `requirements.txt`.
+#
+# ⛔ SIMGLUCOSE SE ZÁMĚRNĚ NEPŘIDÁVÁ. V naměřených chybách se ⛔ neobjevil.
+# ⭐⭐ Instaluj jen to, co se PROKÁZALO — každý balík navíc je další věc,
+#    která může mít díru, a „asi to bude potřeba" není důkaz.
+#    (Kdyby ho některý test začal chtít, ohlásí se sám a doplní se s důkazem.)
+pandas==2.3.3
+pyarrow==21.0.0
+
+# F9 Darovani dat (23. 10. 2026): validace vystupu exporteru proti JSON Schema
+# (backend/contracts/donation/v1/*.schema.json) v testech. Jen vyvojova
+# zavislost (Dockerfile bere jen requirements.txt).
+jsonschema==4.23.0

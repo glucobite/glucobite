@@ -1,0 +1,22 @@
+name: glucobite_alarm
+description: >-
+  GlucoBite: vlastní přehrávač alarmu nízké glykémie („hraje dokola“). Zvuk a vibrace
+  hraje aplikace sama jako budík (USAGE_ALARM), takže ho nepřeruší cizí upozornění.
+  Vlastní plugin (ne fork) — žije v appce kvůli registraci i v isolátu služby na pozadí.
+version: 1.0.0
+publish_to: none
+
+environment:
+  sdk: ">=3.4.0 <4.0.0"
+  flutter: ">=3.22.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: com.glucobite.alarm
+        pluginClass: GlucobiteAlarmPlugin

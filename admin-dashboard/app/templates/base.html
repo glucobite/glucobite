@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="cs">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}GlucoBite Dohled{% endblock %}</title>
+  {# ⭐ Ikonka do záložky — ať se dohled najde mezi desítkami otevřených panelů.
+     ⚠️ Je i v `login.html`, které ⛔ NEdědí z base.html (má vlastní <head>). #}
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/styles.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.js" integrity="sha384-FcQlsUOd0TJjROrBxhJdUhXTUgNJQxTMcxZe6nHbaEfFL1zjQ+bq/uRoBQxb0KMo" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+  {% if dashboard_policy %}<script type="application/json" id="dashboard-policy">{{ dashboard_policy | tojson }}</script>{% endif %}
+  <script defer src="/static/charts.js"></script>
+  <script defer src="/static/dashboard.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/">GlucoBite <span>Dohled</span></a>
+    <nav aria-label="Hlavní navigace">
+      <a href="/" {% if section == 'overview' %}aria-current="page"{% endif %}>Přehled</a>
+      <a href="/patients" {% if section == 'patients' %}aria-current="page"{% endif %}>Pacienti</a>
+      <a href="/system" {% if section == 'system' %}aria-current="page"{% endif %}>Systém</a>
+      <a href="/models" {% if section == 'models' %}aria-current="page"{% endif %}>Modely</a>
+      <a href="/errors" {% if section == 'errors' %}aria-current="page"{% endif %}>Chyby appky</a>
+      <a href="/foods" {% if section == 'foods' %}aria-current="page"{% endif %}>Potraviny</a>
+      <a href="/accounts-consents" {% if section == 'accounts-consents' %}aria-current="page"{% endif %}>Účty a souhlasy</a>
+      <a href="/study" {% if section == 'study' %}aria-current="page"{% endif %}>Studie</a>
+      <a href="/provenance" {% if section == 'provenance' %}aria-current="page"{% endif %}>Provenance</a>
+    </nav>
+    <form method="post" action="/logout" class="logout-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button type="submit">Odhlásit</button>
+    </form>
+  </header>
+  <main>
+    <section id="platform-status" class="platform-status state-unknown" role="status" aria-live="polite"><strong>❔ Stav platformy se vyhodnocuje</strong><span>Čekám na stav komponent.</span></section>
+    <div class="live-banner" role="status">
+      <span>SERVER-SIDE API · žádné tokeny ani service key v prohlížeči · aktualizováno <time class="js-relative-time js-prague-time" datetime="{{ fetched_at }}" title="UTC: {{ fetched_at }}">{{ fetched_at }}</time></span>
+      <a class="refresh-link" href="{{ request.url.path }}" aria-label="Načíst aktuální data">Obnovit</a>
+    </div>
+    <div class="view-preferences">
+      <span id="timezone-label">časy: Europe/Prague</span>
+      <div class="view-actions">
+        <button id="export-view-csv" class="secondary-button" type="button" disabled>Stáhnout viditelná data CSV</button>
+        <label class="refresh-toggle"><input id="auto-refresh-toggle" type="checkbox"> automaticky obnovovat po 60 s</label>
+      </div>
+    </div>
+    <p id="export-status" class="sr-only" role="status" aria-live="polite"></p>
+    {% block content %}{% endblock %}
+  </main>
+  <footer><span>Cache-Control: no-store</span><span id="footer-timezone">časy: Europe/Prague</span>{# 🧩 U14 / F9: dohled allowlist (nginx) sám nezjistí ⇒ jen z konfigurace (DASHBOARD_IP_ALLOWLIST); bez ní ❔ nenastaveno, ⛔ ne „aktivní". #}<span>IP allowlist: {% if provoz and provoz.ip_allowlist_label %}{{ provoz.ip_allowlist_label }}{% else %}❔ nenastaveno{% endif %}</span></footer>
+</body>
+</html>
+
+<!-- EOF buffer for OneDrive integrity. -->
+<!-- .............................................. -->
+<!-- .............................................. -->

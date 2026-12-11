@@ -1,0 +1,80 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://glucobite.app/contracts/donation/v1/body.schema.json",
+  "title": "GlucoBite donation body.json (kategorie body, F9-M, 1.1.0)",
+  "description": "Vaha na cele kg a HbA1c (%) v case; datum posunute jako u ostatnich dat. Poznamky nikdy.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "weight",
+    "hba1c"
+  ],
+  "properties": {
+    "weight": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "identifier",
+          "date",
+          "dateString",
+          "utcOffset",
+          "kg"
+        ],
+        "properties": {
+          "identifier": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{32}$"
+          },
+          "date": {
+            "type": "integer"
+          },
+          "dateString": {
+            "type": "string"
+          },
+          "utcOffset": {
+            "type": "integer"
+          },
+          "kg": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      }
+    },
+    "hba1c": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "identifier",
+          "date",
+          "dateString",
+          "utcOffset",
+          "percent"
+        ],
+        "properties": {
+          "identifier": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{32}$"
+          },
+          "date": {
+            "type": "integer"
+          },
+          "dateString": {
+            "type": "string"
+          },
+          "utcOffset": {
+            "type": "integer"
+          },
+          "percent": {
+            "type": "number",
+            "minimum": 0
+          }
+        }
+      }
+    }
+  }
+}

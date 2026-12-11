@@ -1,0 +1,48 @@
+{
+  "_poznamka": "Zasady ochrany osobnich udaju servirovane serverem (GET /api/v1/app/privacy, services/privacy_policy.py). Majitel 17. 11. 2026: \"zasady ochrany dat dej na server a ne do appky\". Spravce = provozovatel serveru, jmeno a kontakt jdou z konfigurace (DONATION_CONTROLLER_NAME / DONATION_CONTROLLER_EMAIL) v polich controller_name / controller_email - v textech zadny e-mail natvrdo. Kazde tvrzeni overeno proti kodu (utils/field_crypto.py, services/storage_service.py, routers/report_html.py, services/donation, models/consent_purpose.py). Zmena textu = zvednout version + updated. Vsechny 3 jazyky musi mit stejny pocet oddilu (test).",
+  "version": "1.0.1",
+  "updated": "2026-11-19",
+  "title": "Zásady ochrany osobných údajov",
+  "sections": [
+    {
+      "heading": "Kto spravuje vaše údaje",
+      "body": "GlucoBite je softvér, ktorý si môže na vlastný server nainštalovať ktokoľvek. Vaše údaje spravuje prevádzkovateľ servera, ku ktorému je aplikácia pripojená (správca). Jeho meno a kontakt sú uvedené pod týmito zásadami, ak ich prevádzkovateľ vyplnil v nastavení servera.\n\nÚdaje sa ukladajú na tento server. Inam odchádzajú len v prípadoch opísaných nižšie."
+    },
+    {
+      "heading": "Aké údaje sa spracúvajú",
+      "body": "• Účet: e-mail a heslo. Heslo sa ukladá len ako odtlačok (hash), nie v čitateľnej podobe.\n• Liečba: glykémia, inzulín a dávky, jedlá a sacharidy, liečba hypoglykémie, nastavenie liečby (napr. ICR, ISF, cieľové hodnoty), senzory, perá a zásoby.\n• Podľa toho, čo sami zapnete alebo zadáte: fotky jedál, údaje z hodiniek, prsteňov a telefónu (Garmin, Oura, Health Connect), krvný tlak, hmotnosť, laboratórne hodnoty a nahraté zdravotné dokumenty.\n• Technické a bezpečnostné záznamy (napr. prihlásenie, export údajov, vymazanie účtu, otvorenie zdieľaného reportu) vrátane IP adresy."
+    },
+    {
+      "heading": "Na čo sa údaje používajú",
+      "body": "Server číta údaje v čitateľnej podobe a používa ich na funkcie aplikácie: synchronizáciu medzi zariadeniami, výpočty (napr. aktívny inzulín, kalkulačka dávky, štatistiky), upozornenia a reporty. V aplikácii vidí každý účet len svoje vlastné údaje.\n\nNa vývoj a tréning modelov sa vaše údaje použijú len s vaším osobitným súhlasom (pozri Dobrovoľné súhlasy)."
+    },
+    {
+      "heading": "Šifrovanie",
+      "body": "• Prenos: spojenie medzi aplikáciou a serverom je šifrované (HTTPS), ak ho prevádzkovateľ servera nastavil — bežné nasadenie ho má.\n• Na serveri sa šifrovane (kľúčom, ktorý má len server) ukladajú: fotky jedál, nahraté zdravotné dokumenty, prihlasovacie údaje a tokeny k prepojeným službám (Dexcom, LibreLinkUp, Garmin, Oura), texty odoslaných upozornení, voľný text technických záznamov aplikácie (obsah udalostí, správy a výpisy chýb; druh chyby, obrazovka, verzia a čas zostávajú čitateľné) a uložené podklady reportov.\n• Ostatné údaje (napr. glykémiu, inzulín, jedlá a nastavenie liečby) server potrebuje na výpočty, preto ich v databáze osobitne nešifruje. Ich ochrana na disku závisí od prevádzkovateľa servera (napr. šifrovanie disku).\n• V telefóne je databáza aplikácie šifrovaná (SQLCipher) a kľúč je uložený v zabezpečenom úložisku telefónu. Chráňte však telefón zámkou obrazovky."
+    },
+    {
+      "heading": "Prepojené služby a vyhľadávanie potravín",
+      "body": "• Keď prepojíte Dexcom, LibreLinkUp, Garmin alebo Oura, server sa k týmto službám pripája za vás a sťahuje z nich vaše údaje. Platia pre to aj podmienky týchto služieb. Údaje z Health Connect posiela na server aplikácia v telefóne.\n• Pri hľadaní potraviny podľa názvu alebo čiarového kódu sa server pýta verejných databáz potravín (Open Food Facts, prípadne USDA). Odchádza len hľadaný text alebo kód, nie vaše zdravotné údaje.\n• Ak sa v aplikácii prihlásite do ChatGPT (asistent katalógu jedál), telefón posiela do ChatGPT len text, ktorý napíšete, fotku, ktorú sami priložíte, a prípadne názvy jedál z vášho katalógu — nikdy glykémiu ani dávky."
+    },
+    {
+      "heading": "Zdieľanie reportu s lekárom",
+      "body": "Report pre lekára sa zdieľa odkazom, ktorý si sami vytvoríte. Kto má odkaz, otvorí report bez prihlásenia. Odkaz platí obmedzený čas (predvolené nastavenie servera je 48 hodín), môžete ho skôr zrušiť a každé otvorenie sa zaznamená. Údaje potom putujú tam, kam odkaz pošlete."
+    },
+    {
+      "heading": "Dobrovoľné súhlasy",
+      "body": "Nasledujúce spracúvanie prebieha len s vaším výslovným súhlasom, ktorý môžete kedykoľvek odvolať v Menu → Nastavenia → Súhlasy a súkromie údajov:\n• Automatická diagnostika chýb aplikácie — technický opis chýb. Odvolaním súhlasu sa tieto záznamy vymažú.\n• Hlásenie pádov — odošle sa e-mailom na adresu, ktorú nastavil prevádzkovateľ servera. Zdravotné hodnoty sa z hlásenia odstraňujú.\n• Tréning modelov — použitie pseudonymizovaných údajov na vývoj a zlepšovanie predpovedných modelov.\n• Darovanie údajov pre výskum — osobitné a dobrovoľné. Údaje sú pseudonymizované (nie anonymné) a zašifrované tak, že ich prečíta len príjemca výskumu. Bez súhlasu sa nič nedaruje, výpočet dávky ani upozornenia sa tým nemenia a darovanie môžete kedykoľvek odvolať. Podrobnosti nájdete v Menu → Nastavenia → Darovať dáta pre výskum."
+    },
+    {
+      "heading": "Vaše práva",
+      "body": "V Menu → Nastavenia → Moje údaje a účet si môžete kedykoľvek stiahnuť úplnú kópiu svojich údajov, účet dočasne deaktivovať (vratne) alebo účet aj s údajmi nevratne vymazať. Vymazanie vyžaduje potvrdenie heslom. V zálohách servera môžu údaje zostať ešte počas doby, ktorú určuje prevádzkovateľ.\n\nS ďalšími žiadosťami (oprava, obmedzenie spracúvania, námietka) sa obracajte na správcu. Máte tiež právo podať sťažnosť dozornému úradu pre ochranu osobných údajov."
+    },
+    {
+      "heading": "Čo GlucoBite nerobí",
+      "body": "• Nepoužíva end-to-end šifrovanie — prevádzkovateľ servera má k údajom technicky prístup a voči nemu vaše údaje nie sú anonymné.\n• Údaje nepredáva a server ich neodovzdáva tretím stranám na ich vlastné účely.\n• Aplikácia neobsahuje reklamy ani reklamné sledovanie."
+    },
+    {
+      "heading": "Zmeny zásad",
+      "body": "Server zobrazuje vždy aktuálne znenie zásad. Pri zmene sa zvýši verzia a zmení dátum aktualizácie."
+    }
+  ]
+}

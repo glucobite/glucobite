@@ -1,0 +1,274 @@
+# GlucoBite (verejne repo) - CI. N6, run7 4. 11. 2026.
+# Zasady: akce pripnute PLNYM SHA (komentar = verze), minimalni prava,
+# zadny pull_request_target, checkout bez ulozeneho tokenu, zadne tajemstvi.
+# Stejne kroky jdou pustit lokalne (minuty GitHub Actions nejsou zadarmo).
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  strazce:
+    name: Tajemstvi a soubory, ktere sem nepatri
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Znacka stagingu (DD-5) - soukroma generalka sem nepatri
+        run: |
+          if [ -e .glucobite-staging-nikdy-verejne ]; then
+            echo "::error::Tohle je STAGING export (soukroma generalka) - do verejneho repa nepatri."
+            exit 1
+          fi
+      - name: Zakazane soubory v gitu (klice, podpisove identity, datove exporty)
+        # GENERALKA-1 (19. 11. 2026): prevzato ze soukromeho CI (krok s PATTERN=).
+        # Hlida CELY sledovany strom (git ls-files), ne jen diff PR.
+        run: |
+          set -euo pipefail
+          # .env | archivy | datove exporty | Garmin developer_key, *.der | Android keystore,
+          # key.properties | klice *.key *.pem *.p12 | balicky *.deb *.rpm *.apk | e-maily a dokumenty
+          # VS-2 (20. 11. 2026): binarky vydani (.prg .iq .so .jar .aar .dex .exe .dll .class .wasm
+          # .img .iso .zip .7z) a slozky build/ bin/ - zadna binarka nikdy ve verejnem repu
+          PATTERN='(^|/)\.env$|\.tar$|\.tar\.gz$|\.tgz$|_export\.csv$|-export\.csv$|(^|/)developer_key(\.|$)|\.der$|\.jks$|\.keystore$|(^|/)key\.properties$|\.key$|\.pem$|\.p12$|\.deb$|\.rpm$|\.apk$|\.aab$|\.msg$|\.docx$|\.pdf$|(^|/)meal_catalog_carbs_estimate\.csv$'
+          PATTERN="$PATTERN"'|\.prg$|\.iq$|\.so$|\.jar$|\.aar$|\.dex$|\.exe$|\.dll$|\.class$|\.wasm$|\.img$|\.iso$|\.zip$|\.7z$|(^|/)build/|(^|/)bin/'
+          # core.quotepath=false + -z: cesty s diakritikou / zvlastnimi znaky; -i: x.PDF, y.Jks
+          MATCHES=$(git -c core.quotepath=false ls-files -z | grep -zEi "$PATTERN" | tr '\0' '\n' || true)
+          if [ -n "$MATCHES" ]; then
+            echo "::error::V gitu jsou soubory, ktere sem nepatri (klice / podpisove identity / datove exporty):"
+            echo "$MATCHES"
+            echo "Odstran je z gitu (git rm --cached) a pridej je do .gitignore."
+            exit 1
+          fi
+          echo "OK - zadne zakazane soubory nejsou v gitu."
+      - name: Verejny tripwire (obecne vzory, bez soli)
+        run: python3 .github/scripts/verejny_tripwire.py
+      - name: Pojistka gitleaks (DD-16) - PR nemeni .gitleaks* ani nepridava gitleaks:allow
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth 1 origin "$BASE_SHA"
+          # R8O-A2: .gitattributes (`-diff`, `binary`, textconv) by schoval obsah pred kontrolou nize
+          if git -c core.quotepath=false diff --name-only --no-renames "$BASE_SHA" HEAD | grep -E '(^|/)\.git(leaks|attributes)'; then
+            echo "::error::PR meni konfiguraci gitleaks (.gitleaks.toml / .gitleaksignore) nebo .gitattributes - to dela jen spravce, samostatne."
+            exit 1
+          fi
+          if git diff -a --no-textconv --no-ext-diff "$BASE_SHA" HEAD | grep -aE '^\+' | grep -aiF 'gitleaks:allow' >/dev/null; then
+            echo "::error::PR pridava 'gitleaks:allow' - vyjimky z kontroly tajemstvi schvaluje jen spravce."
+            exit 1
+          fi
+      - name: gitleaks (obraz pripnuty digestem; konfigurace z cilove vetve, ne z PR - K7-26)
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/gl"
+          if [ -n "${BASE_SHA:-}" ]; then
+            git fetch --no-tags --depth 1 origin "$BASE_SHA"
+            git show "$BASE_SHA:.gitleaks.toml" > "$RUNNER_TEMP/gl/gitleaks.toml"
+          else
+            cp .gitleaks.toml "$RUNNER_TEMP/gl/gitleaks.toml"
+          fi
+          docker run --rm --network none -v "$PWD:/strom:ro" -v "$RUNNER_TEMP/gl:/cfg:ro" \
+            zricethezav/gitleaks:v8.21.2@sha256:0e99e8821643ea5b235718642b93bb32486af9c8162c8b8731f7cbdc951a7f46 \
+            dir /strom --no-banner --redact --config /cfg/gitleaks.toml --exit-code 1
+
+  dco:
+    name: DCO (Signed-off-by v kazdem commitu)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Kontrola Signed-off-by
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          chybi=0
+          for c in $(git rev-list --no-merges "$BASE_SHA..$HEAD_SHA"); do
+            autor=$(git log -1 --format='%ae' "$c")
+            # K7-6: e-mail jako PEVNY retezec (grep -F) - adresa noreply s "+" neni regex
+            if ! git log -1 --format='%B' "$c" | grep -iE '^Signed-off-by: .+ <[^>]+>[[:space:]]*$' | grep -qiF -- "<${autor}>"; then
+              echo "::error::commit $c nema 'Signed-off-by:' se stejnym e-mailem jako autor (git commit -s)"
+              chybi=1
+            fi
+          done
+          if [ "$chybi" -ne 0 ]; then
+            echo "Viz CONTRIBUTING.md - Developer Certificate of Origin. Oprava: git rebase --signoff $BASE_SHA"
+          fi
+          exit "$chybi"
+
+  workflow-lint:
+    name: Kontrola workflow (zizmor)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: zizmor (offline)
+        run: |
+          python3 -m pip install --disable-pip-version-check zizmor==1.32.0
+          zizmor --offline --min-severity low .github/workflows
+
+  backend-lint:
+    name: Backend lint (ruff)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - run: python3 -m pip install --disable-pip-version-check ruff==0.3.2
+      - name: ruff
+        working-directory: backend
+        run: ruff check . --output-format=github
+
+  backend-test:
+    name: Backend testy (PostgreSQL)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: postgres:15-alpine@sha256:f7d23353e1b15400d22ebe31189f4d314b87a4c129cc400c8c2d8d4ca127bf81
+        env:
+          POSTGRES_USER: glucobite
+          POSTGRES_PASSWORD: glucobite
+          POSTGRES_DB: glucobite_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U glucobite"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      # Jen testovaci DB v kontejneru CI - zadne skutecne tajemstvi.
+      TEST_DATABASE_URL: postgresql+asyncpg://glucobite:glucobite@localhost:5432/glucobite_test
+      DATABASE_URL: postgresql+asyncpg://glucobite:glucobite@localhost:5432/glucobite_test
+      JWT_SECRET_KEY: ci-only-not-a-secret-0123456789abcdef
+      ADMIN_EMAIL: admin@example.org
+      ADMIN_PASSWORD: CI-only-Password-123
+      ENVIRONMENT: test
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Zavislosti
+        working-directory: backend
+        run: python3 -m pip install --disable-pip-version-check -r requirements.txt -r requirements-dev.txt
+      - name: pytest
+        working-directory: backend
+        run: python3 -m pytest -q -p no:cacheprovider
+
+  dohled-test:
+    name: Dohled testy (bez preskoceni)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Zavislosti
+        working-directory: admin-dashboard
+        run: python3 -m pip install --disable-pip-version-check -r requirements.lock
+      - name: pytest (kazdy skip = cervena)
+        working-directory: admin-dashboard
+        run: |
+          set -eo pipefail
+          python3 -m pytest -rs -p no:cacheprovider 2>&1 | tee pytest-dohled.out
+          if grep -Eq "[0-9]+ skipped" pytest-dohled.out; then
+            echo "::error::Sada dohledu ma preskocene testy - neoverene neni zelene."
+            exit 1
+          fi
+
+  deploy-test:
+    name: Vzor serveru a pomocnik deploy/
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - run: python3 -m pip install --disable-pip-version-check pytest==8.1.1 cryptography==49.0.0
+      - name: pytest deploy/tests
+        run: python3 -m pytest -q -p no:cacheprovider deploy/tests
+      - name: docker compose config (vzor se da nacist)
+        run: |
+          cp .env.example .env
+          docker compose -f deploy/docker-compose.example.yml --env-file .env config --quiet
+          docker compose -f deploy/docker-compose.example.yml --env-file .env --profile dohled config --quiet
+          rm .env
+
+  mobil:
+    name: Mobil - flutter analyze + test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      # Pripnuto na verzi a commit (stejne jako vyvojove PC). Zmena = vedome rozhodnuti.
+      FLUTTER_VERSION: "3.44.1"
+      FLUTTER_REVISION: 924134a44c189315be2148659913dda1671cbe99
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Flutter SDK (git tag + kontrola commitu)
+        run: |
+          set -euo pipefail
+          git clone --depth 1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          test "$(git -C "$RUNNER_TEMP/flutter" rev-parse HEAD)" = "$FLUTTER_REVISION"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - name: libsqlite3 pro testy (GENERALKA-1 - nespoleha na obsah runneru)
+        run: |
+          set -euo pipefail
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends libsqlite3-dev
+      - name: pub get (pubspec.lock se nesmi zmenit)
+        working-directory: mobile
+        run: |
+          flutter --disable-analytics
+          flutter pub get --enforce-lockfile
+          git diff --exit-code -- pubspec.lock
+      - name: flutter analyze
+        working-directory: mobile
+        run: flutter analyze
+      - name: flutter test
+        if: always()
+        working-directory: mobile
+        run: flutter test

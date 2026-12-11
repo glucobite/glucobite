@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="cs">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Přihlášení · GlucoBite Dohled</title><link rel="icon" href="/static/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/static/styles.css"></head>
+<body class="login-page"><main class="login-card">
+  <p class="eyebrow">Server-side session boundary</p><h1>GlucoBite Dohled</h1>
+  <p>Backend tokeny a refresh cookie zůstávají pouze v paměti dashboard serveru.</p>
+  {% if error %}<p class="error-message" role="alert">{{ error }}</p>{% endif %}
+  <form method="post" action="/login">
+    <input type="hidden" name="login_csrf_token" value="{{ login_csrf_token }}">
+    <label>E-mail<input name="email" type="email" autocomplete="username" required></label>
+    <label>Heslo<input name="password" type="password" autocomplete="current-password" required></label>
+    <button type="submit">Přihlásit</button>
+  </form>
+</main></body></html>
+
+<!-- EOF buffer for OneDrive integrity. -->
+<!-- .............................................. -->
+<!-- .............................................. -->

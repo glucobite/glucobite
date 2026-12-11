@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: "🚑 Zdravotní potíž TEĎ = volejte 155 / 112 (ne GitHub)"
+    url: https://www.zachranka.cz/
+    about: "GitHub není pohotovost. Při potížích se zdravím volejte 155 (záchranka) nebo 112. Nikdy nečekejte na odpověď tady."
+  - name: "🔒 Bezpečnostní chyba (soukromě, ne veřejně)"
+    url: https://github.com/glucobite/glucobite/security/advisories/new
+    about: "Zranitelnost hlaste soukromě přes GitHub Security Advisory (viz SECURITY.md), ne veřejným hlášením."

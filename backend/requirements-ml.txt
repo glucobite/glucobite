@@ -1,0 +1,15 @@
+# Offline Model A public-data M1/M2 runtime.
+# Keep this separate from the production API image (brief v2.1 §8).
+-r requirements.txt
+-r requirements-serving.txt
+
+scikit-learn==1.7.2
+pandas==2.3.3
+simglucose==0.2.11
+pyarrow==21.0.0
+openpyxl==3.1.5
+xlrd==2.0.2
+
+# simglucose 0.2.11 still imports distutils through gym 0.9.4; Python 3.12
+# needs setuptools' compatibility implementation.
+setuptools==80.9.0

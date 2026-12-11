@@ -1,0 +1,154 @@
+{% extends "base.html" %}{% from "macros.html" import source_state, unavailable, metric_card, status_badge, help_bubble, iqr_range, empty_state %}
+{% block title %}Přehled · GlucoBite Dohled{% endblock %}
+{% block content %}
+<section class="page-heading"><p class="eyebrow">Přehled</p><h1>Provoz na jedné obrazovce</h1><p>Friendly názvy vysvětlují význam; kódová pole pod nimi usnadňují diagnostiku.</p></section>
+{#
+  ⭐⭐ 🔴 PŘIBYL DRUHÝ SKUTEČNÝ PACIENT? — STROJOVÁ PODOBA PODMÍNKY, ZA KTERÉ
+  SE MUSÍ ZNOVU ZVÁŽIT ROZHODNUTÍ „PRÁH SUNDÁN" (2026-09-18).
+
+  🔴 Má-li server jediného pacienta (typicky provozovatele samotného), „ochrana
+  soukromí" v agregátech znamená, že chrání soukromí sám před sebou. ⛔ Jakmile přibude druhý SKUTEČNÝ pacient,
+  jsou to CIZÍ data a ta úvaha ⛔ přestává platit — ⭐ tehdy je anonymizace
+  ⛔ už ne formalita, ale JEDINÁ ochrana, která zbyla.
+
+  ⚠️ Komentář, který nikdo nepřečte, ⛔ není pojistka. Proto je to tady jako
+  hlasitý pruh nad VŠÍM ostatním na první obrazovce, kterou majitel ráno vidí.
+  Počítá to backend (`admin_dashboard_service.privacy_review_state`) z počtu
+  aktivních účtů MINUS servisní — táž definice pacienta jako `/patients`.
+
+  ⛔ ZÁMĚRNĚ TO ⛔ NENÍ WEBHOOK/NOTIFIKACE: revize soukromí ⛔ není noční
+  poplach a poplach, který chodí mimo svou naléhavost, se přestane číst
+  (tvrdé poučení projektu ze shadow párování 25. 8.).
+  ⛔ A ⛔ NENÍ to `status-badge`: nebarvilo by to „platformu" — provoz je
+  v pořádku, jen se má něco rozhodnout.
+  ❔ `unknown` (počet se nedal zjistit) je ⛔ šedé, ⛔ ne červené — pojistka,
+  která zvoní při každém škytnutí databáze, se naučí ignorovat.
+#}
+{#
+  ✅ T1-29 / O14 A (2026-09-29): majitel rozhodnutí o soukromí výslovně potvrdil
+  pro 2 skutečné pacienty (tester souhlasil). Backend to posílá aditivně
+  (`review_confirmed_for` / `_on` / `_ref`, `review_limit` = kolik pacientů
+  rozhodnutí kryje) a `review` je `required` až u 3. pacienta. ⭐ Potvrzení se
+  ⛔ neschovává: když platí pro víc než majitele, je tu tichý ✅ řádek s datem
+  a odkazem (DK11 — nic nezmizí potichu). Starší backend bez těch klíčů ⇒
+  původní text beze změny.
+#}
+{#
+  🧩 U14 / F9 (18. 10. 2026): potvrzení rozhodnutí o soukromí platí jen pro
+  produkci majitele. Backend posílá `review_confirmed_*` natvrdo ⇒ dohled je
+  bere za platné ⭐ jen s konfigurací `DASHBOARD_PRIVACY_REVIEW_CONFIRMED`
+  (produkce: `deploy/redeploy.sh`). Bez ní ⛔ netvrdí „potvrzeno", ale řekne
+  ❔ „nenastaveno" (DK11 — nezmizí potichu). 🔴 Pruh „zvážit znovu" se
+  počítá dál z dat backendu — ten se konfigurací ⛔ nikdy nevypíná.
+#}
+{% set privacy = (sources.overview.data or {}).privacy or {} %}
+{% set privacy_confirmed_cfg = provoz and provoz.privacy_review_confirmed %}
+{% set confirmed_for_backend = privacy.review_confirmed_for %}
+{% set confirmed_for = confirmed_for_backend if privacy_confirmed_cfg else none %}
+{% set confirmed_on_parts = privacy.review_confirmed_on.split('-') if (privacy.review_confirmed_on is string and privacy.review_confirmed_on.split('-')|length == 3) else none %}
+{% set confirmed_on = ((confirmed_on_parts[2]|int) ~ '. ' ~ (confirmed_on_parts[1]|int) ~ '. ' ~ confirmed_on_parts[0]) if confirmed_on_parts else (privacy.review_confirmed_on or '—') %}
+{% if privacy.review == 'required' %}
+<section class="empty-state state-error" role="alert" aria-label="Rozhodnutí o soukromí je nutné zvážit znovu">
+  {% if confirmed_for %}
+  <h2>🔴 Přibyl další skutečný pacient nad potvrzené rozhodnutí — rozhodnutí o soukromí se musí zvážit ZNOVU</h2>
+  {% elif confirmed_for_backend %}
+  <h2>🔴 Přibyl další skutečný pacient — rozhodnutí o soukromí se musí zvážit ZNOVU</h2>
+  <p>❔ Potvrzení rozhodnutí o soukromí: <strong>nenastaveno</strong> v konfiguraci dohledu (<code>DASHBOARD_PRIVACY_REVIEW_CONFIRMED</code>).</p>
+  {% else %}
+  <h2>🔴 Přibyl druhý skutečný pacient — rozhodnutí o soukromí se musí zvážit ZNOVU</h2>
+  {% endif %}
+  <code class="metric-code">privacy.review · required · real_patients {{ privacy.real_patients }}</code>
+  {% if confirmed_for %}<p>✅ Rozhodnutí o soukromí bylo potvrzeno pro <strong>{{ confirmed_for }}</strong> skutečné pacienty dne {{ confirmed_on }} (<code>{{ privacy.review_confirmed_ref }}</code>). ⛔ Pro dalšího pacienta potvrzení není.</p>{% endif %}
+  <p>Souhrny v dohledu se <strong>neschovávají</strong> pod prahem k≥5, místo toho se anonymizují. To stačí, dokud je na serveru <strong>jediný skutečný pacient</strong> — soukromí pak chrání jen sám před sebou. ⛔ To už neplatí: aktivních pacientských účtů je <strong>{{ privacy.real_patients }}</strong> (limit {{ privacy.review_limit }}). ⭐ Anonymizace teď ⛔ není formalita, ale <strong>jediná ochrana</strong>. Zvažte, zda vám stačí; pokud ano, potvrďte rozhodnutí v konfiguraci serveru (<code>PRIVACY_REVIEW_CONFIRMED_FOR</code> / <code>_ON</code> / <code>_REF</code>) a dohledu (<code>DASHBOARD_PRIVACY_REVIEW_CONFIRMED</code>). Pokud ne, skrývání pod prahem vrací přepínač <code>admin_dashboard_service.AGGREGATE_K_SUPPRESSION</code> v kódu serveru.</p>
+</section>
+{% elif privacy.review == 'not_required' and confirmed_for and privacy.real_patients and privacy.real_patients > 1 %}
+<p class="chart-note" role="status" aria-label="Rozhodnutí o soukromí potvrzeno">✅ <strong>Rozhodnutí o soukromí potvrzeno</strong> pro {{ confirmed_for }} skutečné pacienty — potvrzeno {{ confirmed_on }} (<code>{{ privacy.review_confirmed_ref }}</code>). Skutečných pacientů je teď {{ privacy.real_patients }}. 🔴 Pruh se znovu rozsvítí, až jich bude víc než {{ privacy.review_limit }}. <code class="metric-code">privacy.review · not_required · confirmed_for {{ confirmed_for }}</code></p>
+{% elif privacy.review == 'not_required' and confirmed_for_backend and not privacy_confirmed_cfg and privacy.real_patients and privacy.real_patients > 1 %}
+<p class="chart-note" role="status" aria-label="Potvrzení rozhodnutí o soukromí nenastaveno">❔ <strong>Potvrzení rozhodnutí o soukromí: nenastaveno</strong> — dohled nemá v konfiguraci potvrzení pro víc pacientů (<code>DASHBOARD_PRIVACY_REVIEW_CONFIRMED</code>), proto ho ⛔ nevydává za platné. Skutečných pacientů je teď {{ privacy.real_patients }}. <code class="metric-code">privacy.review · not_required · confirmation nenastaveno</code></p>
+{% elif privacy.review == 'unknown' %}
+<section class="empty-state state-unknown" role="status" aria-label="Počet pacientů se nepodařilo zjistit">
+  <h2>❔ Nevíme, kolik je skutečných pacientů</h2>
+  <code class="metric-code">privacy.review · unknown</code>
+  <p>Pojistka „přibyl druhý pacient ⇒ zvážit soukromí znovu" tenhle cyklus ⛔ nic netvrdí. ⛔ Nevydává se to za „v pořádku“.</p>
+</section>
+{% endif %}
+{{ source_state(sources.overview, 'Celkový stav systému') }}{{ unavailable(sources.overview) }}
+{% set overview = sources.overview.data or {} %}{% set system_labels = {'api':'🌐 API server','database':'🗄️ Databáze','migrations':'🧱 Migrace schématu','schedulers':'⏰ Plánované úlohy','storage':'📁 Úložiště souborů'} %}{% set system_help = {'api':'Jádro appky (FastAPI). Odkud: /health backendu. Když nejede, nejede nic. Ideál: ok.','database':'PostgreSQL, kde jsou všechna data. Srdce úložiště. Ideál: ok.','migrations':'Kontrola, zda je struktura databáze na poslední verzi Alembic. Ideál: ok a current == head.','schedulers':'⭐ Měří ŽIVOST smyček na pozadí (tikají a nepadají). ⛔⛔ NEŘÍKÁ, ŽE TEČOU DATA: smyčka „doběhne bez chyby“ i tehdy, když každý uživatel selhal — Oura hlásí poruchu návratovou hodnotou, ne výjimkou. Právě proto svítila tahle karta zeleně 1.–4. 9. 2026, kdy tři dny nepřitekla ani jedna hodnota. Tok dat hlídá „🚰 Tok dat ze zdrojů“ na stránce Systém a stránka Pacienti. Ideál: ok.','storage':'Skutečný zápisový test do /app/data (nahrané lékařské dokumenty + cache reportu). Když selže, uploady tiše nefungují. Ideál: ok.'} %}
+{% if sources.overview.data is not none %}<section class="card-grid compact" aria-label="Stav základních služeb">
+  {% for key, item in (overview.system or {}).items() %}{% set state=item.state if item is mapping else item %}{{ metric_card(system_labels.get(key, key), key, state, system_help.get(key, 'Technický stav této části systému.'), state) }}{% endfor %}
+</section>{% endif %}
+{% set account_labels={'total':'👥 Uživatelé celkem','active':'🟢 Aktivní uživatelé','inactive':'⚪ Neaktivní uživatelé','admin':'🛡️ Správci'} %}{% if overview.accounts %}<section><div class="section-title"><div><p class="eyebrow">Růst služby</p><h2>Uživatelé</h2></div>{{ help_bubble('Uživatelé','Souhrnné počty účtů z databáze bez identifikátorů jednotlivců.') }}</div><div class="card-grid compact">{% for key,value in overview.accounts.items() %}{{ metric_card(account_labels.get(key,'👥 Počet účtů'),'accounts.' ~ key,value,'Souhrnný počet účtů z databáze. Slouží k přehledu růstu bez narušení soukromí.') }}{% endfor %}{% if overview.privacy %}{{ metric_card('🔒 Ochrana souhrnů','privacy.anonymization.mode',('🔒 skrývání pod k≥' ~ overview.privacy.k_threshold) if (overview.privacy.anonymization or {}).k_suppression else '🎭 anonymizace (práh sundán)','⭐ Souhrny se ⛔ neschovávají pod prahem k≥5 — místo toho se anonymizují stejně jako stránka Pacienti (⛔ žádný identifikátor, jen distribuce). Důvod: ochrana, která vypne měřidlo, chrání soukromí za cenu toho, že nevíme, jestli appka funguje. Přepínač zpět: admin_dashboard_service.AGGREGATE_K_SUPPRESSION.') }}
+{{ metric_card('🧑‍⚕️ Skutečných pacientů','privacy.real_patients',overview.privacy.real_patients,'Aktivní účty MINUS servisní (táž definice jako stránka Pacienti). ⭐ Tohle číslo drží celé rozhodnutí o soukromí: dokud je 1, chrání pacient soukromí jen sám před sebou. ⛔ Jakmile je víc, jsou to cizí data a rozhodnutí se musí zvážit znovu — nahoře se kvůli tomu rozsvítí 🔴 pruh. ' ~ (('✅ ' ~ confirmed_on ~ ' bylo rozhodnutí potvrzeno pro ' ~ confirmed_for ~ ' skutečné pacienty (' ~ (privacy.review_confirmed_ref or '—') ~ ') ⇒ pruh se vrátí u ' ~ ((confirmed_for|int) + 1) ~ '. pacienta.') if (confirmed_for and (confirmed_for|int) > 0) else '❔ Potvrzení rozhodnutí o soukromí pro víc pacientů: nenastaveno.')) }}{% endif %}</div></section>{% endif %}
+{{ source_state(sources.models, 'Registry modelů') }}{{ unavailable(sources.models) }}
+{% if sources.models.data %}<section class="card-grid">{% for model in sources.models.data.models or [] %}{% set model_key=model.model_key or model.key %}<article class="model-card state-{{ sources.models.state }}"><header class="metric-heading"><div><p class="eyebrow">Model {{ model_key }}</p><h2>🤖 Model {{ model_key }}</h2></div>{{ help_bubble('Brána vývoje', 'Fáze M0–M5: data, vývoj, shadow ověření a schválení. Bezpečnostní kroky nelze přeskočit.') }}</header><code class="metric-code">model_key · {{ model_key }}</code><div class="model-summary"><span><b>🚦 Brána</b><code>gate · {{ model.gate or '—' }}</code></span><span><b>📋 Verdikt</b><code>verdict · {{ model.verdict or '—' }}</code></span></div><p><b>🚀 Nasazení</b> · <code>deployment</code> · {{ model.deployment or '—' }}</p><p><b>🛡️ Schváleno sloužit</b> · <code>serving_approved</code> · {{ model.serving_approved }}</p></article>{% endfor %}</section>{% endif %}
+{{ source_state(sources.shadow_aggregate, 'Model A shadow · agregát platformy · 7 dní') }}
+{#
+  ⚠️⚠️ POPISKY, KTERÉ ZAČALY LHÁT (2026-09-18).
+
+  Se sundaným prahem se tyhle karty poprvé opravdu VYKRESLÍ — a dnes je
+  majitel JEDINÝ uživatel. „Medián napříč uživateli" nad kohortou 1 je ve
+  skutečnosti **jeho vlastní hodnota**. ⛔ Popisek, který to zamlčí, LŽE
+  o tom, co obrazovka ukazuje — a dohled, který lže o vlastních číslech,
+  je horší než dohled, který mlčí.
+
+  ⭐ Pravdu o velikosti kohorty ⛔ NEHÁDÁME z počtu řádků: posílá ji backend
+  jako `data.anonymization.single_subject` (`anonymization_meta`). Jedno
+  místo pravdy pro všechny popisky ⇒ ⛔ nemůže se to rozejít.
+#}
+{% set shadow=sources.shadow_aggregate.data or {} %}{% set shadow_sam = shadow.anonymization and shadow.anonymization.single_subject %}{% set napric = 'u tohohle člověka' if shadow_sam else 'napříč uživateli' %}
+{% if sources.shadow_aggregate.state == 'suppressed' or shadow.reason == 'cohort_below_k' %}{{ empty_state('suppressed', 'Backend shadow agregát nevydal', '🪤 Zbytek po k≥5. ⭐ Od 2026-09-18 je práh sundaný (`AGGREGATE_K_SUPPRESSION`) — když to vidíte, běží starší backend nebo se suppression vrátila.', 'model-a/shadow-aggregate · cohort_below_k', 'h2') }}
+{% elif shadow.reason == 'no_rows_in_window' %}{{ empty_state('not_instrumented', 'V tomhle okně shadow nic nezkusil', '⛔ Ne nula a ⛔ ne zelená: v okně ⛔ není ani jeden pokus, takže se o výkonu ⛔ netvrdí vůbec nic.', 'model-a/shadow-aggregate · no_rows_in_window', 'h2') }}
+{% elif sources.shadow_aggregate.state == 'ok' and sources.shadow_aggregate.data %}<section><div class="section-title"><div><p class="eyebrow">{{ 'Jediný uživatel — ⛔ ne agregát' if shadow_sam else 'Agregát napříč uživateli' }}</p><h2>Model A shadow</h2></div>{{ help_bubble('Model A shadow agregát', ('⚠️ POZOR: v tomhle okně je JEDEN uživatel, takže „medián“ i „IQR“ jsou ve skutečnosti hodnoty jednoho člověka — ⛔ nejsou to statistiky napříč lidmi. Struktura je agregační schválně (naplní se, až přibudou lidé), ⛔ ale dnes netvrdí nic o kohortě.' if shadow_sam else 'Platformní pohled bez drill-downu na člověka. MAE a coverage jsou mediány napříč uživateli, včetně rozptylu IQR.')) }}</div><div class="card-grid compact">
+  {{ metric_card('👥 Aktivní shadow uživatelé','active_shadow_users',shadow.active_shadow_users,'Počet uživatelů zahrnutých do agregačního shadow okna. ⛔ Žádný identifikátor — jen počet.') }}
+  {{ metric_card('🎯 Pokusy celkem','total_attempts',shadow.total_attempts,'Celkový počet pokusů ' ~ napric ~ '.') }}
+  {{ metric_card('🔗 Spárováno se skutečností','paired_count',shadow.paired_count,'Celkový počet predikcí spárovaných se skutečností ' ~ napric ~ '.') }}
+  {{ metric_card(('📏 Chyba (jednoho člověka)' if shadow_sam else '📏 Medián chyby'),'mae_mmol.median',shadow.mae_mmol.median if shadow.mae_mmol else none,('⚠️ Uživatel je JEDEN ⇒ tohle ⛔ není medián kohorty, ale MAE toho člověka. IQR je z téhož jediného čísla.' if shadow_sam else 'Medián uživatelských MAE; IQR ukazuje rozptyl mezi uživateli. Nejde o metriku konkrétní osoby.'),suffix=' mmol/L') }}
+  {{ metric_card(('↔️ Rozptyl chyby IQR — ⛔ není co rozptylovat' if shadow_sam else '↔️ Rozptyl chyby IQR'),'mae_mmol.iqr',shadow.mae_mmol.iqr if shadow.mae_mmol else none,('⚠️ Při jednom uživateli jsou oba kvartily totéž číslo — ⛔ neříká to nic o rozptylu mezi lidmi.' if shadow_sam else 'Mezikvartilové rozpětí MAE napříč uživateli.')) }}
+  {{ metric_card(('🎯 Pokrytí (jednoho člověka)' if shadow_sam else '🎯 Medián pokrytí'),'interval_coverage_pct.median',shadow.interval_coverage_pct.median if shadow.interval_coverage_pct else none,('⚠️ Uživatel je JEDEN ⇒ je to jeho pokrytí, ⛔ ne medián kohorty.' if shadow_sam else 'Medián pokrytí intervalu spolehlivosti napříč uživateli.'),suffix=' %') }}
+  {{ metric_card('⚡ Rychlost p95','p95_latency_ms',shadow.p95_latency_ms,'p95 latence predikce přes všechny eligible pokusy v okně. ⭐ Tohle je vlastnost SERVERU, ⛔ ne člověka — platí i při jednom uživateli.',suffix=' ms') }}
+</div>
+<details class="model-detail"><summary aria-label="Rozbalit detail Modelu A"><span>🔬 Rozkliknout detail Modelu A</span><small>celková MAE · rapid-change · pokrytí · latence</small></summary><div class="model-detail-body"><section><p class="eyebrow">{{ 'Celkově — ⚠️ jeden uživatel' if shadow_sam else 'Celkově napříč kohortou' }}</p><div class="card-grid compact">
+  {{ metric_card(('📏 Celková MAE (jednoho člověka)' if shadow_sam else '📏 Celková MAE — medián'),'mae_mmol.median',shadow.mae_mmol.median if shadow.mae_mmol else none,('⚠️ Uživatel je JEDEN ⇒ ⛔ není to medián kohorty.' if shadow_sam else 'Medián MAE napříč uživateli v celém shadow okně.'),suffix=' mmol/L') }}
+  {{ metric_card('↔️ Celková MAE — IQR','mae_mmol.iqr',shadow.mae_mmol.iqr if shadow.mae_mmol else none,('⚠️ Při jednom uživateli jsou oba kvartily totéž číslo.' if shadow_sam else 'Rozptyl uživatelských MAE mezi 25. a 75. percentilem.')) }}
+  {{ metric_card('👥 Uživatelů v MAE','mae_mmol.n_users',shadow.mae_mmol.n_users if shadow.mae_mmol else none,'Počet uživatelů, ze kterých je MAE agregát složený. ⛔ Žádný identifikátor — jen počet. ⭐ Právě tohle číslo říká, jestli je slovo „agregát“ na místě.') }}
+</div></section>
+{% set rapid=shadow.rapid_change or {} %}{% if rapid and rapid.state == 'ok' %}<section><p class="eyebrow">Rapid-change řez</p><div class="card-grid compact">
+  {{ metric_card('⚡ Rapid MAE — medián','rapid_change.mae_mmol.median',rapid.mae_mmol.median if rapid.mae_mmol else none,'Medián MAE pouze v kanonicky označených rapid-change oknech.',suffix=' mmol/L') }}
+  {{ metric_card('↔️ Rapid MAE — IQR','rapid_change.mae_mmol.iqr',iqr_range(rapid.mae_mmol.iqr) if rapid.mae_mmol else none,'Dolní a horní kvartil rapid-change MAE napříč uživateli.',suffix=' mmol/L') }}
+  {{ metric_card('🎯 Rapid pokrytí','rapid_change.interval_coverage_pct.median',rapid.interval_coverage_pct.median if rapid.interval_coverage_pct else none,'Medián interval coverage v rapid-change řezu.',suffix=' %') }}
+  {{ metric_card('⚡ Rapid latence p50','rapid_change.latency_ms.p50',rapid.latency_ms.p50 if rapid.latency_ms else none,'Medián latence rapid predikcí.',suffix=' ms') }}
+  {{ metric_card('⚡ Rapid latence p95','rapid_change.latency_ms.p95',rapid.latency_ms.p95 if rapid.latency_ms else none,'95 % rapid predikcí je rychlejší než tato hodnota.',suffix=' ms') }}
+</div><p class="chart-note"><code>definition_version · {{ rapid.definition_version or '—' }}</code> · Rapid flag určuje pouze backend, dashboard jej nedopočítává.</p></section>{% elif rapid and rapid.state == 'suppressed' %}{{ empty_state('suppressed', 'Backend rapid-change řez nevydal', '🪤 Zbytek po k≥5. ⭐ Od 2026-09-18 je práh sundaný (`AGGREGATE_K_SUPPRESSION`); dashboard nic nedopočítává.', 'rapid_change · ' ~ (rapid.definition_version or 'model-a-rapid-change-v1')) }}{% elif rapid and rapid.state == 'unknown' %}{{ empty_state('unknown', 'Rapid-change breakdown není dostupný', 'Výpadek se nezobrazuje jako nula ani jako validní metrika.', 'rapid_change') }}{% elif rapid and rapid.reason == 'no_rows_in_window' %}{{ empty_state('not_instrumented', 'V tomhle okně nebyla žádná rapid-change predikce', '⛔ Ne nula a ⛔ ne porucha: pipeline tagy posílá, jen v tomhle okně žádné okno rychlé změny nenastalo.', 'rapid_change · no_rows_in_window') }}{% else %}{{ empty_state('not_instrumented', 'Rapid-change zatím nemá otagované řádky', 'Pipeline je připravená; hodnoty se objeví po prvních označených predikcích.', 'rapid_change · ' ~ (rapid.definition_version or 'model-a-rapid-change-v1')) }}{% endif %}
+<section class="detail-explainer"><h3>Proč tento řez sledujeme</h3><p>Rapid-change okna jsou doménově důležitá: nezávislý A-v2 experiment potvrdil, že právě při rychlé změně má Model A signál. Dashboard bude porovnávat rapid a celkový agregát, nikdy jednotlivého člověka.</p><p>Trend pokrytí a p95 latence je už v grafu níže. Plná distribuce latence čeká na agregovaný backend breakdown.</p></section></div></details>
+</section>{% else %}{{ unavailable(sources.shadow_aggregate) }}{% endif %}
+{% set aggregate_history=sources.shadow_aggregate_history %}<section class="panel trend-panel"><div class="section-title"><div><p class="eyebrow">Anonymizované srovnání</p><h2>🔬 Overall vs. rapid-change v čase</h2></div></div>
+{% if aggregate_history.state == 'ok' and aggregate_history.data and aggregate_history.data.series %}<div class="chart-grid"><div class="chart-wrap"><canvas id="rapid-mae-chart" aria-label="Overall a rapid-change MAE medián a IQR v čase" role="img"></canvas></div><div class="chart-wrap"><canvas id="rapid-coverage-chart" aria-label="Overall a rapid-change interval coverage v čase" role="img"></canvas></div><div class="chart-wrap"><canvas id="rapid-latency-chart" aria-label="Overall a rapid-change p95 latence v čase" role="img"></canvas></div></div><script type="application/json" id="shadow-aggregate-history-data">{{ aggregate_history.data | tojson }}</script><p class="chart-note">⛔ Chybějící den zůstává MEZEROU — ⛔ nikdy se nedokresluje nulou ani rovnou čárou. ⚠️ Bod z dne s jedním uživatelem ⛔ není „medián kohorty“, je to hodnota toho člověka (backend to posílá jako <code>anonymization.single_subject</code>).</p>
+{% elif aggregate_history.state == 'unknown' or aggregate_history.data is none %}{{ empty_state('unknown', 'Agregovaná historie není dostupná', 'Výpadek se nekreslí jako nula.') }}
+{% else %}{{ empty_state('not_instrumented', 'Zatím žádné historické body', '⛔ Ne nula a ⛔ ne porucha: backend zatím neposlal ani jeden denní bod. ⭐ Od 2026-09-18 už to ⛔ není otázka prahu k≥5 (ten je sundaný), ale prostě chybějících dat.', 'history/model-a-shadow-aggregate') }}{% endif %}</section>
+{% set history=sources.shadow_history %}<section class="panel trend-panel"><div class="section-title"><div><p class="eyebrow">Historie bez dopočítaných nul</p><h2>📈 Model A shadow v čase</h2></div><nav class="window-switch" aria-label="Okno historie Modelu A"><a href="/?window=7d"{% if history_window == '7d' %} aria-current="page"{% endif %}>7 dní</a><a href="/?window=30d"{% if history_window == '30d' %} aria-current="page"{% endif %}>30 dní</a><a href="/?window=90d"{% if history_window == '90d' %} aria-current="page"{% endif %}>90 dní</a></nav></div>
+{% if history.state == 'ok' and history.data and history.data.series %}<div class="chart-grid"><div class="chart-wrap"><canvas id="shadow-volume-chart" aria-label="Počet pokusů a spárovaných predikcí Modelu A v čase" role="img"></canvas></div><div class="chart-wrap"><canvas id="shadow-quality-chart" aria-label="Dostupnost, chyba, pokrytí a latence Modelu A v čase" role="img"></canvas></div></div><script type="application/json" id="shadow-history-data">{{ history.data.series | tojson }}</script>
+{% elif history.state == 'unknown' or history.data is none %}{{ empty_state('unknown', 'Historii se nepodařilo načíst', 'Chyba se nezobrazuje jako nula ani jako rovná čára.') }}
+{% else %}{{ empty_state('not_instrumented', 'Zatím málo historických dat', 'Graf se objeví, jakmile backend vrátí první denní bod.') }}{% endif %}</section>
+{% set comparison=sources.shadow_comparison %}{% if comparison.state == 'ok' and comparison.data and comparison.data.series %}<script type="application/json" id="shadow-comparison-data">{{ comparison.data.series | tojson }}</script>{% endif %}
+<section class="panel delta-panel" data-delta-window="{{ history_window }}" data-delta-days="{{ 30 if history_window == '30d' else (7 if history_window == '7d' else 0) }}"><div class="section-title"><div><p class="eyebrow">Směr proti předchozímu období</p><h2>Trend klíčových metrik</h2></div></div><div class="delta-grid">
+  <div class="delta-item" data-trend-source="shadow" data-trend-key="availability_pct" data-trend-better="higher"><strong>📶 Dostupnost</strong><code>availability_pct</code><span class="trend-result">nedostatek předchozího okna</span></div>
+  <div class="delta-item" data-trend-source="shadow" data-trend-key="mae_mmol" data-trend-better="lower"><strong>📏 MAE</strong><code>mae_mmol</code><span class="trend-result">nedostatek předchozího okna</span></div>
+  <div class="delta-item" data-trend-source="shadow" data-trend-key="interval_coverage_pct" data-trend-better="higher"><strong>🎯 Pokrytí</strong><code>interval_coverage_pct</code><span class="trend-result">nedostatek předchozího okna</span></div>
+  <div class="delta-item" data-trend-source="shadow" data-trend-key="p95_latency_ms" data-trend-better="lower"><strong>⚡ Latence p95</strong><code>p95_latency_ms</code><span class="trend-result">nedostatek předchozího okna</span></div>
+</div></section>
+{#
+  ⭐ 2026-09-18: `clinical_cards` už ⛔ není „suppressed pod prahem". Backend
+  posílá `available` (souhrny se vydávají anonymizovaně) nebo `unknown`
+  (počet účtů se nedal zjistit — ⛔ to ⛔ NENÍ totéž co „je vás málo“).
+  ⛔ Větev `suppressed` se ⛔ neruší kvůli staršímu backendu.
+#}
+{% set privacy = overview.privacy or {} %}{% if sources.overview.state == 'suppressed' or privacy.reason == 'cohort_below_k' or privacy.clinical_cards == 'suppressed' %}{{ empty_state('suppressed', 'Backend klinické souhrny nevydal', '🪤 Zbytek po k≥5. ⭐ Od 2026-09-18 je práh sundaný (`AGGREGATE_K_SUPPRESSION`) — když to vidíte, běží starší backend nebo se suppression vrátila. ⛔ Nic se nedopočítává ani nenahrazuje nulou.', 'privacy.clinical_cards · cohort_below_k', 'h2') }}{% elif privacy.clinical_cards is none or privacy.clinical_cards == 'unknown' %}{{ empty_state('unknown', 'Nevíme, kolik je účtů', '⛔ Dotaz na počty účtů se nepovedl, takže se o klinických souhrnech ⛔ netvrdí nic. ⛔ Není to nula ani „chráněno“.', 'privacy.clinical_cards · unknown', 'h2') }}{% endif %}
+{% set instrumentation=overview.instrumentation or {} %}{% set instrumentation_help={'readiness':'Souhrnná připravenost dat, pipeline a bezpečnostních podmínek pro personalizaci. Rozsvítí se, až backend potvrdí připravenost.','per_user_models':'Počet nebo dostupnost modelů přizpůsobených jednotlivým uživatelům. Dashboard nikdy neumožní drill-down na osobu.','training_queue':'Počet nebo dostupnost bezpečné fronty trénování. Jde pouze o stav, nikoli ovládání fronty.'} %}<section class="panel"><div class="section-title"><div><p class="eyebrow">Roadmapa K8</p><h2>🧠 Personalizační platforma</h2><p class="muted">Dnes jde o informativní připravenost. Karty automaticky ožijí, až backend pošle <code>true</code> nebo agregovaný počet.</p></div>{{ help_bubble('Personalizační platforma','Připravenost infrastruktury pro budoucí per-user modely a tréninkovou frontu. Neaktivní není porucha.') }}</div><div class="card-grid compact">
+{% for key,label in {'readiness':'Připravenost','per_user_models':'Modely pro jednotlivce','training_queue':'Tréninková fronta'}.items() %}{% set value=instrumentation[key] %}{% set active=value is number and value > 0 or value is sameas true %}{{ metric_card(('✨ ' if active else '🚧 ') ~ label,'instrumentation.' ~ key,(value ~ ' aktivních') if value is number and value is not sameas true and value > 0 else ('aktivní — data jsou dostupná' if active else 'zatím neaktivní — rozsvítí se s daty'),instrumentation_help[key],('ok' if active else 'not_started')) }}{% endfor %}
+{# ⭐ V5-D (UX05, 26. 9. 2026): neaktivní PLÁNOVANÁ funkce = `not_started` (🕓 „Ještě nezačalo", ⛔ není ve WARNING_STATES). Do té doby `not_instrumented` ⇒ `dashboard.js` z odznaku obarvil celý Přehled na „⚠️ Platforma vyžaduje pozornost" — trvale, kvůli třem roadmapovým kartám („Neaktivní není porucha"). #}
+</div></section>
+{% endblock %}
+
+<!-- EOF buffer for OneDrive integrity. -->
+<!-- .............................................. -->
+<!-- .............................................. -->

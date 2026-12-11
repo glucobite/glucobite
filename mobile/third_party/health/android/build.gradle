@@ -1,0 +1,99 @@
+group 'cachet.plugins.health'
+version '1.2'
+
+buildscript {
+    // ⚠️ GlucoBite: tenhle `buildscript` blok je upstream 13.3.1 beze změny.
+    // Verze KGP 1.9.22 tady je v praxi NEÚČINNÁ — Gradle řeší třídy parent-first
+    // a KGP už je na classpath ze `settings.gradle.kts` appky
+    // (`org.jetbrains.kotlin.android` 2.2.20). Stejný stav mají i first-party
+    // pluginy Flutteru po migraci (image_picker_android má tu 2.3.20 a staví
+    // se s appkou na 2.2.20). Nechávám beze změny = menší diff proti upstreamu.
+    ext.kotlin_version = '1.9.22'
+    repositories {
+        google()
+        mavenCentral()
+    }
+
+    dependencies {
+        classpath 'com.android.tools.build:gradle:8.13.0'
+        classpath "org.jetbrains.kotlin:kotlin-gradle-plugin:$kotlin_version"
+    }
+}
+
+rootProject.allprojects {
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+
+apply plugin: 'com.android.library'
+// ⭐ GlucoBite 2026-09-09 — migrace na „built-in Kotlin" (AGP 9+).
+//
+// PROČ: Upstream 13.3.1 tady aplikoval Kotlin Gradle Plugin (KGP) sám
+// (`kotlin-android`). Od Flutteru 3.44 to při buildu vypisuje
+// „WARNING: Your app uses the following plugins that apply Kotlin Gradle
+// Plugin (KGP): ... health ..." a v budoucí verzi Flutteru (plán: 3.50,
+// flutter/flutter#189235) a v AGP 10 to bude CHYBA buildu. Upstream to neřeší
+// (13.3.2 má stejný soubor, PR #518 zavřen nesloučený, issue #506 „not planned").
+//
+// CO SE ZMĚNILO (přesně podle
+// docs.flutter.dev/release/breaking-changes/migrate-to-built-in-kotlin/for-plugin-authors,
+// záložka „Legacy apply"):
+//   1) odstraněn řádek, který aplikoval `kotlin-android`,
+//   2) odstraněn blok `android.kotlinOptions { jvmTarget = '11' }`,
+//   3) přidán blok `kotlin.compilerOptions { jvmTarget = JVM_11 }` níže.
+//
+// KDO TEĎ PŘELOŽÍ KOTLIN: Flutter Gradle plugin (FlutterPluginUtils
+// .detectApplyingKotlinGradlePlugin) — každému pluginu, který KGP ve svém
+// build souboru NEdeklaruje, ho aplikuje sám (na AGP < 9 vždy, na AGP 9+ když
+// `android.builtInKotlin=false`); na AGP 9+ s built-in Kotlin ho překládá AGP.
+// Root `build.gradle.kts` appky má `subprojects { evaluationDependsOn(":app") }`,
+// takže se to stane DŘÍV, než se čte tenhle soubor → blok `kotlin {}` existuje.
+//
+// ⛔ NEMĚNÍ CHOVÁNÍ za běhu: jen kdo překládá Kotlin, ne co se překládá.
+//    Ochrana alarmů (try/catch + CoroutineExceptionHandler v .kt) je nedotčená.
+// 🪤 Nepiš sem komentář začínající slovy „apply plugin: 'kotlin-android'" na
+//    začátku řádku — Flutter detekuje KGP REGEXEM nad textem souboru
+//    (kgpRegexGroovy) a bral by to jako aplikaci KGP.
+
+android {
+    compileSdk 36
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_11
+        targetCompatibility JavaVersion.VERSION_11
+    }
+
+    sourceSets {
+        main.java.srcDirs += 'src/main/kotlin'
+    }
+    defaultConfig {
+        minSdkVersion 26
+        targetSdkVersion 36
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+    }
+    lintOptions {
+        disable 'InvalidPackage'
+    }
+    namespace "cachet.plugins.health"
+}
+
+// ⭐ GlucoBite: náhrada za `android.kotlinOptions { jvmTarget = '11' }` z upstreamu.
+// ⚠️ Zůstává JVM 11 (ne 17 z ukázky v dokumentaci) — stejná hodnota jako upstream
+// a jako `compileOptions` výše; KGP vyžaduje, aby si Java a Kotlin target seděly.
+kotlin {
+    compilerOptions {
+        jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_11
+    }
+}
+
+dependencies {
+    def composeBom = platform('androidx.compose:compose-bom:2025.09.00')
+    implementation(composeBom)
+    implementation "org.jetbrains.kotlin:kotlin-stdlib-jdk7:2.2.10"
+
+    implementation("androidx.health.connect:connect-client:1.2.0-alpha02")
+    implementation "androidx.fragment:fragment-ktx:1.8.9"
+
+}

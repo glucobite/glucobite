@@ -1,0 +1,79 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://glucobite.app/contracts/donation/v1/profile.schema.json",
+  "title": "GlucoBite donation profile.json (Nightscout-kompatibilni, 1 dokument = 1 interval platnosti)",
+  "description": "Nastaveni (ICR, rucni ISF, cile, DIA/peak) v case. Historie pred zavedenim zaznamu (migrace 0104) neexistuje: startDate pak muze byt null + gb_valid_from_unknown_reason a gb_known_valid_since = hodnota plati NEJPOZDEJI od. basal je vzdy prazdny (pero bez bazalni rychlosti). Rucni ISF NULL => sens [] + gb_missing.sens (pravidlo 100 se NEDOPOCITAVA).",
+  "type": "array",
+  "items": {"$ref": "#/$defs/profile"},
+  "$defs": {
+    "missing": {
+      "type": "object",
+      "additionalProperties": {"type": "string", "pattern": "^[a-z0-9_]+$"}
+    },
+    "slot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["time", "timeAsSeconds", "value"],
+      "properties": {
+        "time": {"type": "string", "pattern": "^[0-2][0-9]:[0-5][0-9]$"},
+        "timeAsSeconds": {"type": "integer", "minimum": 0, "maximum": 86399},
+        "value": {"type": "number"}
+      }
+    },
+    "store": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["dia", "carbratio", "sens", "target_low", "target_high", "basal", "timezone", "units"],
+      "properties": {
+        "dia": {"type": ["number", "null"]},
+        "carbratio": {"type": "array", "items": {"$ref": "#/$defs/slot"}},
+        "sens": {"type": "array", "items": {"$ref": "#/$defs/slot"}},
+        "target_low": {"type": "array", "items": {"$ref": "#/$defs/slot"}},
+        "target_high": {"type": "array", "items": {"$ref": "#/$defs/slot"}},
+        "basal": {"type": "array", "maxItems": 0},
+        "timezone": {"type": "null"},
+        "units": {"const": "mmol"}
+      }
+    },
+    "iob_setting": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["subtype", "dia_min", "peak_min", "source"],
+      "properties": {
+        "subtype": {"type": "string", "maxLength": 50},
+        "dia_min": {"type": "integer"},
+        "peak_min": {"type": "integer"},
+        "source": {"type": ["string", "null"], "maxLength": 20}
+      }
+    },
+    "profile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["identifier", "defaultProfile", "startDate", "mills", "units", "store", "app", "gb_iob_settings"],
+      "properties": {
+        "identifier": {"type": "string", "pattern": "^[0-9a-f]{32}$"},
+        "defaultProfile": {"const": "gb"},
+        "startDate": {"type": ["string", "null"], "format": "date-time"},
+        "mills": {"type": ["integer", "null"]},
+        "utcOffset": {"type": "integer", "minimum": -840, "maximum": 840},
+        "units": {"const": "mmol"},
+        "app": {"const": "glucobite"},
+        "store": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["gb"],
+          "properties": {"gb": {"$ref": "#/$defs/store"}}
+        },
+        "gb_correction_target": {"type": ["number", "null"]},
+        "gb_post_meal_threshold": {"type": ["number", "null"]},
+        "gb_carbs_max_g": {"type": ["number", "null"]},
+        "gb_eating_window_start": {"type": ["number", "null"]},
+        "gb_eating_window_end": {"type": ["number", "null"]},
+        "gb_iob_settings": {"type": "array", "items": {"$ref": "#/$defs/iob_setting"}},
+        "gb_valid_from_unknown_reason": {"type": ["string", "null"], "pattern": "^[a-z0-9_]+$"},
+        "gb_known_valid_since": {"type": ["string", "null"], "format": "date-time"},
+        "gb_missing": {"$ref": "#/$defs/missing"}
+      }
+    }
+  }
+}

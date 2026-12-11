@@ -1,0 +1,14 @@
+{
+  "_poznamka": "F9 darovani dat (23. 10. 2026). Jen VEREJNE klice age (age1...). Prazdny seznam = darovani nedostupne (reason_code no_recipients, DK11). Format a postup: backend/contracts/donation/v1/README.md. Soukromy klic (AGE-SECRET-KEY-1...) sem NIKDY.",
+  "format_version": 1,
+  "recipients": [
+    {
+      "label": "hlavni",
+      "recipient": "age1g5jl5k5xw5g0clekdalsnq2qy2uvsxs2etq23v0p957whe4wzeuqumnfq9",
+      "fingerprint": "sha256:a66b6d3cf61a3f566ff233c9b18fb23f2f49ea3a2d084847c3900fced222fbec",
+      "status": "active",
+      "added": "2026-11-10"
+    }
+  ],
+  "revoked": []
+}

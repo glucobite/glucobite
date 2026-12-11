@@ -1,0 +1,37 @@
+{
+  "schema": 2,
+  "sestava": "1.0.0",
+  "stavy": {
+    "ok": "v pořádku",
+    "starsi": "starší — viz omezení",
+    "zavada": "známá závada"
+  },
+  "aplikace": {
+    "1.52.0+72": {
+      "server_min": "1.50.0",
+      "stav": "ok",
+      "omezeni": ""
+    }
+  },
+  "widget": {
+    "1.31.0": {
+      "server_min": "1.56.11",
+      "stav": "ok",
+      "omezeni": ""
+    }
+  },
+  "cifernik": {
+    "0.3.0": {
+      "server_min": "1.45.0",
+      "stav": "ok",
+      "omezeni": ""
+    }
+  },
+  "dohled": {
+    "1.18.11": {
+      "server_min": "1.56.11",
+      "stav": "ok",
+      "omezeni": ""
+    }
+  }
+}

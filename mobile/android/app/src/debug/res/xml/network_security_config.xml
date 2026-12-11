@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- U11 Zkušebna (17. 10. 2026, podmínka auditora Z-B): JEN ladicí build.
+     Ladicí source set přebije src/main/res/xml/network_security_config.xml.
+     Shodné s hlavním (AUD7-020) + jediná výjimka: nešifrované http jen na
+     10.0.2.2 = počítač, na kterém běží emulátor (zkušebna http://10.0.2.2:18765).
+     Release build tenhle soubor nevidí ⇒ cleartext v release zakázán dál. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system"/>
+        </trust-anchors>
+    </base-config>
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">10.0.2.2</domain>
+    </domain-config>
+    <debug-overrides>
+        <trust-anchors>
+            <certificates src="system"/>
+            <certificates src="user"/>
+        </trust-anchors>
+    </debug-overrides>
+</network-security-config>

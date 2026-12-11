@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- M32: Allow sharing files from app's cache directory -->
+    <cache-path name="cache" path="." />
+</paths>

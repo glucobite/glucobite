@@ -1,0 +1,49 @@
+name: "🧮 Návrh dávky / výpočet nesedí"
+description: Návrh dávky, IOB nebo sacharidy vypadají jinak, než byste čekali.
+labels: ["vypocet", "priorita"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ⛔ **Podle podezřelého návrhu dávku nepodávejte.** Rozhodujte podle pokynů svého lékaře.
+        🚑 Zdravotní potíž teď = **155 / 112**.
+        ℹ️ Výpočty se mění jen po kontrole správcem projektu (viz CONTRIBUTING.md — pravidla pro výpočty);
+        hlášení je vítané, oprava ale nikdy nejde „rychle“.
+        ⛔ Žádná jména ani zdravotní data navíc — stačí vymyšlený příklad, na kterém to jde zopakovat.
+  - type: input
+    id: verze
+    attributes:
+      label: Verze appky a serveru
+      description: Appka v Nastavení → O aplikaci, server v dohledu (Systém → Verze součástí).
+      placeholder: "Sestava 1.0.0 — appka 1.52.0+72, server 1.56.11"
+    validations:
+      required: true
+  - type: textarea
+    id: vstupy
+    attributes:
+      label: Vstupy (VYMYŠLENÝ příklad, na kterém se to stane — ⛔ ne vaše skutečné hodnoty)
+      description: Glykémie, sacharidy, poslední dávka a čas, nastavené poměry (ICR / ISF), cílová hodnota.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: vysledek
+    attributes:
+      label: Co appka navrhla (přesně, včetně vysvětlení v appce)
+    validations:
+      required: true
+  - type: textarea
+    id: ocekavani
+    attributes:
+      label: Co jste čekali a proč (výpočet ručně)
+    validations:
+      required: true
+  - type: checkboxes
+    id: soukromi
+    attributes:
+      label: Kontrola
+      options:
+        - label: Vím, že podle podezřelého návrhu nemám dávku podávat. Pokud jsem ji už podal(a), řeším zdraví podle pokynů lékaře a tohle hlášení jen pomáhá chybu opravit.
+          required: true
+        - label: V hlášení nejsou jména, e-maily, hesla ani klíče.
+          required: true

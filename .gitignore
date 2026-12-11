@@ -1,0 +1,60 @@
+# GlucoBite (verejne repo) - co NIKDY nepatri do gitu.
+# N9 (4. 11. 2026): bez tohoto souboru by cisty klon nehlidal .env ani
+# glucobite.config.json (deploy/README.md krok 1, prirucka 15 kap. 1).
+
+# --- tajemstvi a vlastni konfigurace ---------------------------------
+.env
+.env.*
+!.env.example
+*.env
+*.key
+*.pem
+*.p12
+*.jks
+*.keystore
+key.properties
+glucobite.config.json
+developer_key*
+
+# --- data a logy serveru (bind mount z deploy/docker-compose.yml) ----
+/data/
+/logs/
+*.sql
+*.dump
+
+# --- vystupy sestaveni -----------------------------------------------
+*.apk
+*.aab
+*.prg
+*.iq
+build/
+.dart_tool/
+__pycache__/
+*.pyc
+.venv/
+node_modules/
+.pytest_cache/
+.ruff_cache/
+
+# --- nahravky a video (GENERALKA-1, 19. 11. 2026; stejne jako soukrome repo, OPS09) ---
+# Nahravky schuzek a videa do gitu nepatri. Podle PRIPONY, ne podle jmena slozky.
+*.mp3
+*.m4a
+*.wav
+*.aac
+*.ogg
+*.mp4
+*.mov
+*.mkv
+# Vyjimky MUSI stat ZA pravidly pripon (v .gitignore vyhrava posledni shoda):
+# jen zvuky v adresarich, ze kterych je bere APK (zvuk alarmu). Video zustava ignorovane.
+!mobile/android/app/src/main/res/raw/*.mp3
+!mobile/android/app/src/main/res/raw/*.m4a
+!mobile/android/app/src/main/res/raw/*.wav
+!mobile/android/app/src/main/res/raw/*.aac
+!mobile/android/app/src/main/res/raw/*.ogg
+!mobile/assets/**/*.mp3
+!mobile/assets/**/*.m4a
+!mobile/assets/**/*.wav
+!mobile/assets/**/*.aac
+!mobile/assets/**/*.ogg

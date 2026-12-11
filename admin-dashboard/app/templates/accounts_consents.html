@@ -1,0 +1,146 @@
+{% extends "base.html" %}{% from "macros.html" import source_state, unavailable, metric_card, metric_row, status_badge, empty_state %}
+{% block title %}Účty a souhlasy · GlucoBite Dohled{% endblock %}{% block content %}
+<section class="page-heading"><p class="eyebrow">Účty a souhlasy</p><h1>Pouze kohortní počty</h1><p>Souhrny bez identifikátorů a bez možnosti drill-downu na člověka.</p></section>
+{{ source_state(sources.accounts, 'Účty a souhlasy') }}
+{% set data=sources.accounts.data or {} %}{% set reason=sources.accounts.reason or data.reason %}{% set account_labels={'total':'👥 Uživatelé celkem','active':'🟢 Aktivní uživatelé','inactive':'⚪ Neaktivní uživatelé','admin':'🛡️ Správci'} %}
+{#
+  ⭐ 2026-09-18 — PRÁH SUNDÁN, MÍSTO NĚJ ANONYMIZACE (rozhodnutí majitele).
+  ⛔ Větev `suppressed` se ⛔ NERUŠÍ (starší backend / návrat prahu), ⭐ ale
+  v provozu do ní nic nespadne. Text ⛔ nesmí tvrdit „kohorta je malá" — to
+  dnes ⛔ není důvod, proč by souhlasy chyběly.
+#}
+{% if sources.accounts.state == 'suppressed' or reason == 'cohort_below_k' %}
+  {{ empty_state('suppressed', 'Backend souhlasy nevydal', '🪤 Tenhle stav posílá jen backend se zapnutou k-suppression (`AGGREGATE_K_SUPPRESSION`). ⭐ Od 2026-09-18 je vypnutá — když to vidíte, běží starší backend nebo se práh vrátil. Hodnoty se ⛔ nedopočítávají ani nezobrazují jako nula.', 'consents[] · cohort_below_k', 'h2') }}
+  {% if data.accounts %}<section class="card-grid compact">{% for key,value in data.accounts.items() %}{{ metric_card(account_labels.get(key,'👥 Počet účtů'), 'accounts.' ~ key, value, 'Souhrnný počet účtů z databáze. Nikdy nejde o seznam jednotlivců.') }}{% endfor %}</section>{% endif %}
+{% else %}
+  {{ unavailable(sources.accounts) }}
+  {% if sources.accounts.data %}<section class="card-grid compact">{% for key,value in (data.accounts or {}).items() %}{{ metric_card(account_labels.get(key,'👥 Počet účtů'), 'accounts.' ~ key, value, 'Souhrnný počet účtů z databáze. Nikdy nejde o seznam jednotlivců.') }}{% endfor %}</section>
+  <section class="panel"><div class="section-title"><div><p class="eyebrow">Právní základ</p><h2>📝 Souhlasy</h2></div></div><div class="metric-table">{% for consent in data.consents or [] %}{{ metric_row('📝 ' ~ consent.purpose,'consents[' ~ consent.purpose ~ ']','udělené ' ~ (consent.granted if consent.granted is not none else '—') ~ ' · odvolané ' ~ (consent.revoked if consent.revoked is not none else '—'),'Kolik lidí souhlas udělilo nebo odvolalo. ⛔ Žádný identifikátor, jen počty.' ~ (' ⚠️ Aktivní účet je dnes JEDEN, takže „kolik lidí“ znamená „ty“.' if (data.anonymization and data.anonymization.single_subject) else '')) }}{% else %}<div class="empty-inline"><strong>Žádné agregované souhlasy</strong><p>Backend neposlal zobrazitelnou kohortu.</p></div>{% endfor %}</div></section>{% endif %}
+{% endif %}
+{#
+  ══════════════════════════════════════════════════════════════════════════
+  ⚖️🔴 KATALOG TEXTŮ SOUHLASU — ❔ HLASITÝ STAV (18. 9. 2026)
+  ══════════════════════════════════════════════════════════════════════════
+  🔴 Nález 17. 9.: účel `report_sharing` je ve výčtu `ConsentPurpose`,
+  ⛔ ale text pro něj ⛔ **nikdo nenapsal**. ⛔ A nebylo to vidět NIKDE —
+  ani v appce, ani tady; jediná stopa byl červený test.
+
+  ⭐⭐ *Souhlas se zástupným textem je právně HORŠÍ než žádný souhlas.*
+  ⇒ Účel bez textu se ⛔ **nenabízí** (backend odmítne grant 409) a tahle
+  sekce je místo, kde se to **přizná nahlas**.
+
+  ⭐ POZITIVNÍ DETEKCE: zeleno je ⛔ jen `uplny == true`. ❔ `none`
+  (backend to neposlal / neumí) ⛔ **NENÍ zelená** — je to „nevíme".
+  🪤 Přesně tady se dělá chyba „chybějící pole = všechno v pořádku".
+#}
+{#
+  ⚠️ `data.get(...)`, ⛔ NE `data.consent_texty`: šablony běží se
+  `StrictUndefined` ⇒ chybějící klíč by celou stránku **shodil**.
+  ⭐ A přitom „starší backend to pole neposlal" je legitimní ❔ stav,
+  který se má **zobrazit**, ⛔ ne vyhodit výjimku.
+#}
+{% set ct = data.get('consent_texty') if data else none %}
+<section class="panel"><div class="section-title"><div><p class="eyebrow">⚖️ Právní předpoklad</p><h2>📜 Znění souhlasů</h2></div></div>
+{% if not ct or ct.get('uplny') is none %}
+  {{ empty_state('unknown', 'Stav znění souhlasů neznáme', '❔ Backend neposlal `consent_texty` (starší verze, nebo se katalog nepodařilo přečíst). ⛔ Nevíme ⛔ NENÍ v pořádku — dokud to nevíme, ⛔ nedá se tvrdit, že každý nabízený účel má text.', 'accounts-consents · consent_texty', 'h3') }}
+{% elif ct.get('uplny') %}
+  {{ empty_state('ok', 'Každý účel má znění', '⭐ Všechny účely z `ConsentPurpose` mají v `backend/consent_texts.json` prokazatelný text (⛔ ne prázdný a ⛔ ne zástupný). ⇒ Souhlas, který uživatel udělí, odpovídá textu, který viděl.', 'consent_texty.uplny = true', 'h3') }}
+{% else %}
+  {{ empty_state('conflict', 'Účel bez znění souhlasu — ⛔ NENABÍZÍ SE', '🔴 Tyhle účely jsou ve výčtu, ⛔ ale nemá je čím vysvětlit. ⭐ Backend je proto ⛔ nevydává v `/consents/texts` a udělení souhlasu odmítá (409 `consent_text_missing`). ⚠️ Napravit může ⛔ JEN ČLOVĚK: doplnit znění do `backend/consent_texts.json` a spustit `scripts/seed_consent_versions.py`. ⛔ Zástupný text sem ⛔ nepatří — je právně horší než žádný.', 'consent_texty.bez_textu', 'h3') }}
+  <div class="metric-table">{% for polozka in ct.get('bez_textu') or [] %}{{ metric_row('⛔ ' ~ polozka.get('purpose'), 'consent_texty.bez_textu[' ~ polozka.get('purpose') ~ ']', polozka.get('duvod'), '⛔ Účel souhlasu, pro který ⛔ neexistuje použitelné znění. Důvod: `chybi_uplne` = v katalogu není vůbec · `telo_prazdne` / `telo_prilis_kratke` = je tam prázdno nebo odbytá věta · `zastupny_text` = 🪤 někdo tam dal „TBD"/„TODO" (⛔ nejhorší varianta, vypadá hotově) · `katalog_necitelny` = ❔ soubor nejde přečíst. ⛔ Text napíše právnička, ⛔ ne kód.') }}{% endfor %}</div>
+  {% if ct.get('s_textem') %}<div class="metric-table">{{ metric_row('⭐ Účely se zněním', 'consent_texty.s_textem', ct.get('s_textem') | length, 'Kolik účelů má prokazatelný text. ⭐ Jen tyhle se smějí nabídnout.') }}</div>{% endif %}
+{% endif %}
+</section>
+{#
+  ══════════════════════════════════════════════════════════════════════════
+  ⚖️🔴 SBĚR BEZ DOLOŽENÉHO SOUHLASU (22. 9. 2026)
+  ══════════════════════════════════════════════════════════════════════════
+  🔴 Úlohy v `backend/tasks/` se od 15. 9. na souhlas PTAJÍ, ⛔ ale záměrně
+  se ⛔ NEZASTAVUJÍ (fail-open — u člověka jen s Dexcomem by zastavení
+  znamenalo noc bez našich doplňkových alarmů). ⭐ Jediná stopa byl
+  `consent.task_missing_consent` v logu serveru — a ten řetězec měl
+  v celém dohledu ⛔ **nula výskytů**.
+  ⭐⭐ *Potvrzenka bez čtenáře není potvrzenka.*
+
+  ⛔ NEZAMĚŇOVAT s panelem „Obnovení souhlasu" níž — ⭐ jsou to DVĚ VĚCI:
+    🔁 níž  → ⭐ souhlas MÁ, ⛔ jen na STARŠÍM znění
+    ⚖️ tady → ⛔ **nemá ho vůbec** (odvolal / chybí záznam), a přesto se sbírá
+
+  ⭐ POZITIVNÍ DETEKCE: číslo znamená ⛔ jen účty, kde se **prokazatelně
+  sbírá** (aspoň jedna aktivní integrace). ⛔ Kdo si nic nepřipojil, tady
+  ⛔ není — ⭐ varovat před stavem, který nenastane, je výcvik varování
+  přehlížet.
+#}
+{% set sbs = data.get('sber_bez_souhlasu') if data else none %}
+<section class="panel"><div class="section-title"><div><p class="eyebrow">⚖️ Právní základ sběru</p><h2>🚨 Sbíráme bez doloženého souhlasu</h2></div></div>
+{% if not sbs or sbs.get('sbira_bez_souhlasu') is none %}
+  {{ empty_state('unknown', 'Nevíme, jestli sbíráme se souhlasem', '❔ Backend neposlal `sber_bez_souhlasu` (starší verze), nebo se to nepodařilo spočítat. ⛔ „Nevíme" ⛔ NENÍ nula a ⛔ není zelená — dokud to nevíme, ⛔ nedá se tvrdit, že každý sběr má doložený souhlas. ⚠️ Poplach se z tohohle stavu ⛔ nevyhlásí ani nezruší.', 'accounts-consents · sber_bez_souhlasu', 'h3') }}
+{% elif sbs.get('sbira_bez_souhlasu') == 0 and sbs.get('nevime') != 0 %}
+  {# ⭐ V5-D (UX06, 26. 9. 2026): nula PROKÁZANÝCH ⛔ není zelená, když u části účtů ❔ nevíme — do teď tu svítilo „Každý sběr má doložený souhlas" i při nevime = 4. #}
+  {{ empty_state('unknown', 'Ověření souhlasů není úplné', '❔ U žádného účtu se ⛔ neprokázalo, že sbíráme bez souhlasu — ⛔ ale u části účtů se to ⛔ nepodařilo zjistit (řádek „Nepodařilo se zjistit" níž). ⛔ Proto tu ⛔ není zelená a ⛔ nepřijde ani zpráva o zotavení. Poplach se z tohohle stavu ⛔ nevyhlásí ani nezruší.', 'sber_bez_souhlasu.sbira_bez_souhlasu = 0 · nevime ≠ 0', 'h3') }}
+{% elif sbs.get('sbira_bez_souhlasu') == 0 %}
+  {{ empty_state('ok', 'Každý sběr má doložený souhlas', '⭐ Žádný aktivní účet nesbírá bez souhlasu `third_party_integrations`. ⇒ Spočítáno, ⛔ ne předpokládáno.', 'sber_bez_souhlasu.sbira_bez_souhlasu = 0', 'h3') }}
+{% else %}
+  {{ empty_state('critical', 'Sbíráme data bez dokladu o souhlasu', '🔴 U těchhle účtů běží serverový sběr, ⛔ ale souhlas k němu ⛔ není doložený. ⭐ Sběr se ZÁMĚRNĚ ⛔ nezastavuje — vypnout ho by u člověka jen s Dexcomem znamenalo noc bez našich doplňkových alarmů. ⇒ ⭐ Appka ty lidi sama požádá o obnovení souhlasu (`needs_reconsent`); ⛔ tahle dlaždice zhasne teprve tím, že souhlas znovu udělí. ⚠️ Dokud svítí, sbíráme bez dokladu — ⚖️ a přesně tohle by se řešilo při kontrole ÚOOÚ.', 'sber_bez_souhlasu.sbira_bez_souhlasu > 0', 'h3') }}
+{% endif %}
+{% if sbs %}
+  <div class="metric-table">
+  {{ metric_row('🚨 Sbírá bez souhlasu', 'sber_bez_souhlasu.sbira_bez_souhlasu', sbs.get('sbira_bez_souhlasu') if sbs.get('sbira_bez_souhlasu') is not none else '❔ nevíme', 'Kolik AKTIVNÍCH účtů má aspoň jednu živou integraci (Dexcom / Libre / Garmin / Oura) a ⛔ k tomu ⛔ NEMÁ udělený souhlas `third_party_integrations`. ⭐ Na tohle číslo se rozsvítí poplach v dohledu. ⛔ Jen počet, ⛔ žádný identifikátor.', 'critical' if (sbs.get('sbira_bez_souhlasu') or 0) > 0 else ('unknown' if sbs.get('sbira_bez_souhlasu') is none else none)) }}
+  {{ metric_row('🚫 Z toho souhlas ODVOLAL', 'sber_bez_souhlasu.odvolano', sbs.get('odvolano') if sbs.get('odvolano') is not none else '❔ nevíme', '🔴 Nejzávažnější varianta: člověk výslovně řekl NE a ⛔ přesto se mu sbírá. ⚠️ Odvolání má integrace odpojit (`is_active = False`) — ⇒ když je tu nenula, buď se odpojení ⛔ nepovedlo, nebo si zdroj připojil znovu bez nového souhlasu.', 'critical' if (sbs.get('odvolano') or 0) > 0 else none) }}
+  {{ metric_row('👻 Z toho CHYBÍ záznam', 'sber_bez_souhlasu.chybi', sbs.get('chybi') if sbs.get('chybi') is not none else '❔ nevíme', 'Řádek souhlasu v databázi ⛔ NENÍ VŮBEC. ⭐ Tichá porucha: obnova staré zálohy, ruční zásah v DB, nepovedená migrace. ⛔ Uživatel neudělal nic špatně — ⇒ appka ho jen požádá o obnovení.', 'critical' if (sbs.get('chybi') or 0) > 0 else none) }}
+  {{ metric_row('❔ Nepodařilo se zjistit', 'sber_bez_souhlasu.nevime', sbs.get('nevime') if sbs.get('nevime') is not none else '❔ nevíme', '⭐⭐ Vlastní číslo, ⛔ ZÁMĚRNĚ nepřičtené k poplachu: *„nezeptali jsme se" ⛔ není „porušili jsme souhlas".* 🪤 Kdyby se to přičítalo, vyrobil by každý výpadek databáze poplach o porušení souhlasů — a poslal by člověka řešit právní problém, který neexistuje. ⚠️ Vidět ale musí být, proto tenhle řádek.', 'unknown' if (sbs.get('nevime') or 0) > 0 or sbs.get('nevime') is none else none) }}
+  </div>
+{% endif %}
+</section>
+{#
+  ══════════════════════════════════════════════════════════════════════════
+  ⚖️ OBNOVENÍ SOUHLASU — LHŮTA A POPLACH (#95, 18. 9. 2026)
+  ══════════════════════════════════════════════════════════════════════════
+  ⭐ Co už funguje: server u každého účelu vrací `needs_reconsent` a appka
+  na to má obrazovku (`reconsent_page.dart`, volaná z dashboardu).
+  ⛔ Co CHYBĚLO: **lhůta** a **poplach**, když se někdo nepotvrdí.
+
+  ⭐⭐ MECHANIKA JE INERTNÍ, DOKUD LHŮTU NĚKDO NESTANOVÍ.
+  `RECONSENT_LHUTA_DNU` je ve výchozím stavu ❔ **nestanovená** ⇒ tady se
+  ukáže „lhůta není stanovená", ⛔ **ne poplach** a ⛔ ne nula.
+  ⚠️ To číslo je **právní rozhodnutí** — ⛔ kód si ho ⛔ nevymyslí.
+#}
+{% set rc = data.get('reconsent') if data else none %}
+<section class="panel"><div class="section-title"><div><p class="eyebrow">⚖️ Obnovení souhlasu</p><h2>🔁 Kdo se po změně znění nepotvrdil</h2></div></div>
+{% if not rc %}
+  {{ empty_state('unknown', 'Stav obnovení souhlasu neznáme', '❔ Backend neposlal `reconsent` (starší verze). ⛔ Nevíme ⛔ není nula.', 'accounts-consents · reconsent', 'h3') }}
+{% else %}
+  <div class="metric-table">
+  {{ metric_row('⏳ Lhůta na potvrzení', 'reconsent.lhuta_dnu', (rc.get('lhuta_dnu') ~ ' dní') if rc.get('lhuta_dnu') is not none else '❔ nestanovená', '⭐ Kolik dní má člověk na potvrzení nového znění, než se to tady ohlásí jako po lhůtě. ⛔ Dokud je „nestanovená", poplach se ⛔ NEROZSVÍTÍ — je to právní rozhodnutí (GDPR pevnou lhůtu nemá; u studie ji určuje protokol a etická komise). ⚠️ Doplní se přes `RECONSENT_LHUTA_DNU` v serverovém `.env`.', none if rc.get('lhuta_dnu') is not none else 'unknown') }}
+  {#
+    ⭐ 19. 9. 2026 — PŘEPÍNAČ MUSÍ BÝT VIDĚT.
+    🔴 Do dneška `RECONSENT_ZASTAVIT_PO_LHUTE` ⛔ nebyl v žádném výstupu
+    ⇒ po přepnutí se ⛔ nedalo ověřit, jestli platí. Táž třída chyby jako
+    `ALERTING_ENABLED=true` vs. `alerting: armed`.
+    ⭐⭐ *Nastavení ⛔ NENÍ důkaz o chování — až dokud ho někdo nepřečte.*
+  #}
+  {{ metric_row('⏸️ Zastavuje po lhůtě', 'reconsent.zastavuje_po_lhute',
+     ('✅ ANO — zpracování se po lhůtě ZASTAVÍ' if rc.get('zastavuje_po_lhute')
+      else '⛔ NE — lhůta se jen měří, nic se nezastavuje')
+     if rc.get('zastavuje_po_lhute') is not none else '❔ nevíme (starší backend)',
+     '⚖️ VARIANTA C3. ⭐ `true` = účelům ze jmenného seznamu `ZASTAVITELNE_PO_LHUTE` (trénink modelu, dokumenty, hlášení pádů, diagnostika) se po lhůtě ZASTAVÍ zpracování a appka to řekne nahlas. ⛔ `care_analytics` ani `third_party_integrations` se ⛔ NIKDY nezastaví — šly by přes ně alarmy. ⚠️ Přepíná se přes `RECONSENT_ZASTAVIT_PO_LHUTE` v serverovém `.env` + restart kontejneru.',
+     ('warn' if rc.get('zastavuje_po_lhute') else none)
+       if rc.get('zastavuje_po_lhute') is not none else 'unknown') }}
+  {{ metric_row('🔁 Čeká na potvrzení', 'reconsent.ceka', rc.get('ceka'), 'Kolik AKTIVNÍCH účtů má aspoň jeden souhlas udělený na STARŠÍ znění, než je dnes aktivní. ⭐ Počítají se ⛔ jen účely, které mají text — u účelu bez textu se nikdo nikdy nezeptal. ⛔ Jen počet, ⛔ žádný identifikátor.', 'unknown' if rc.get('ceka') is none else none) }}
+  {{ metric_row('🔴 Po lhůtě', 'reconsent.po_lhute', rc.get('po_lhute') if rc.get('po_lhute') is not none else '❔ nelze určit', '🔴 Kolik účtů čeká DÉLE než stanovená lhůta. ❔ „nelze určit" = lhůta není stanovená ⇒ ⛔ nedá se říct, kdo ji překročil. ⛔ Nezaměňovat s nulou.', 'critical' if (rc.get('po_lhute') or 0) > 0 else ('unknown' if rc.get('po_lhute') is none else none)) }}
+  {{ metric_row('📆 Nejdéle čeká', 'reconsent.nejdele_ceka_dnu', (rc.get('nejdele_ceka_dnu') ~ ' dní') if rc.get('nejdele_ceka_dnu') is not none else '—', 'Od kdy běží nejstarší nepotvrzené znění (podle `consent_versions.created_at`). ⭐ Ukazuje se i bez stanovené lhůty — ⛔ „nevíme, kdy je pozdě" ⛔ neznamená „nevíme, jak dlouho to trvá".') }}
+  </div>
+{% endif %}
+</section>
+{% set history=sources.accounts_history %}<section class="panel trend-panel"><div class="section-title"><div><p class="eyebrow">Růst bez identifikátorů</p><h2>👥 Historie účtů a souhlasů</h2></div><nav class="window-switch" aria-label="Okno historie účtů"><a href="/accounts-consents?window=7d"{% if history_window == '7d' %} aria-current="page"{% endif %}>7 dní</a><a href="/accounts-consents?window=30d"{% if history_window == '30d' %} aria-current="page"{% endif %}>30 dní</a><a href="/accounts-consents?window=90d"{% if history_window == '90d' %} aria-current="page"{% endif %}>90 dní</a></nav></div>
+{% if history.state == 'suppressed' or (history.data and history.data.reason == 'cohort_below_k') %}{{ empty_state('suppressed', 'Backend historii nevydal', '🪤 Zbytek po k≥5. ⭐ Od 2026-09-18 je práh sundaný (`AGGREGATE_K_SUPPRESSION`) — když to vidíte, běží starší backend nebo se suppression vrátila.', 'history/accounts · cohort_below_k') }}
+{% elif history.state == 'ok' and history.data and history.data.series %}<div class="chart-wrap"><canvas id="accounts-history-chart" aria-label="Vývoj počtu účtů a udělených souhlasů v čase" role="img"></canvas></div><script type="application/json" id="accounts-history-data">{{ history.data.series | tojson }}</script>
+{% elif history.state == 'unknown' or history.data is none %}{{ empty_state('unknown', 'Historii účtů se nepodařilo načíst', 'Neznámý stav se nezobrazuje jako nula.') }}
+{% else %}{{ empty_state('not_instrumented', 'Zatím málo historických dat', 'Graf se objeví po prvním agregovaném bodu.') }}{% endif %}</section>
+{% set comparison=sources.accounts_comparison %}{% if comparison.state == 'ok' and comparison.data and comparison.data.series %}<script type="application/json" id="accounts-comparison-data">{{ comparison.data.series | tojson }}</script>{% endif %}
+<section class="panel delta-panel" data-delta-window="{{ history_window }}" data-delta-days="{{ 30 if history_window == '30d' else (7 if history_window == '7d' else 0) }}"><div class="section-title"><div><p class="eyebrow">Směr růstu</p><h2>Trend účtů</h2></div></div><div class="delta-grid"><div class="delta-item" data-trend-source="accounts" data-trend-key="total" data-trend-better="higher"><strong>👥 Uživatelé celkem</strong><code>accounts.total</code><span class="trend-result">nedostatek předchozího okna</span></div></div></section>
+{% endblock %}
+
+<!-- EOF buffer for OneDrive integrity. -->
+<!-- .............................................. -->
+<!-- .............................................. -->

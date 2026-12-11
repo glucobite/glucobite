@@ -1,0 +1,6 @@
+{
+  "GB_CONFIG_VERSION": "1",
+  "GB_API_BASE_URL": "https://glucobite.example",
+  "GB_SYAI_SIGNER_SHA256": "",
+  "GB_APPLICATION_ID": ""
+}

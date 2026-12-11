@@ -1,0 +1,143 @@
+# Web framework
+# AUD8-021 (2026-08-04): fastapi 0.110.0 tahal starlette 0.36.3, ktery je zasazen
+# CVE-2024-47874 (HIGH, multipart/form-data DoS — neomezene mnozstvi casti/pameti)
+# a CVE-2025-54121 (MODERATE, rollover velkeho uploadu na disk blokuje event loop).
+# Obe cesty mame otevrene: upload fotky jidla (routers/meal_events.py) a lab
+# dokumentu (routers/labs.py) parsuji multipart JESTE PRED kontrolou velikosti.
+# Prvni fastapi, ktera pousti starlette >= 0.47.2, je 0.116.x (0.115.x ma strop
+# starlette < 0.47.0). starlette pinujeme EXPLICITNE — jinak by ho fastapi mohla
+# pri cistem buildu resolvnout na jinou verzi z povoleneho rozsahu (<0.49.0).
+# ⚠️ Pri pristim zvednuti fastapi zkontroluj, ze pin starlette lezi v jejim rozsahu.
+fastapi==0.116.2
+starlette==0.47.2                  # transitivni pin (fastapi 0.116.x: >=0.40.0,<0.49.0)
+uvicorn[standard]==0.27.1          # ASGI server
+
+# ORM + DB
+sqlalchemy[asyncio]==2.0.28
+asyncpg==0.29.0                    # async PostgreSQL driver
+alembic==1.13.1                    # migrace
+
+# Validace + konfigurace
+pydantic==2.6.3
+pydantic-settings==2.2.1
+# AUD8-021 (vedlejsi nalez, ne CVE): 2.1.0 je na PyPI YANKED (spatne
+# python_requires). Yanknuta verze se muze kdykoli prestat instalovat →
+# krehky build. `.post1` je BITOVE TYZ kod, jen bez yanku (zadna zmena chovani
+# validace e-mailu, coz je u EmailStr dulezite — novejsi minor uz striktnejsi je).
+email-validator==2.1.0.post1       # required for pydantic EmailStr
+
+# Auth + security
+# AUD8-021: 3.3.0 = CVE-2024-33663 (algorithm confusion s OpenSSH ECDSA klici)
+# + CVE-2024-33664 (DoS pres komprimovany JWE obsah); oboje opraveno v 3.4.0.
+# Nase pouziti NENI zranitelne uz dnes (utils/security.py dekoduje s pevnym
+# algorithms=["HS256"], takze zamena algoritmu neprojde) — presto zavirame,
+# aby pripadna budouci zmena algoritmu nebyla tise nebezpecna.
+python-jose[cryptography]==3.4.0   # JWT tokeny
+passlib[bcrypt]==1.7.4             # hashování hesel
+bcrypt==4.1.2
+# AUD8-021: 6.1.0 propousti nebezpecna URI schemata (GHSA-gj48-438w-jh9v pres
+# formaction, GHSA-8rfp-98v4-mmr6 pres Unicode > U+00A0); opraveno v 6.4.0.
+# utils/text.py sanitizuje s tags=[] (bezpecne uz ted), ale crash_report.py vola
+# bleach.clean() s vychozimi tagy → tam na verzi zalezi.
+bleach==6.4.0                      # XSS sanitizace textových vstupů
+
+# HTTP klient (pro InfluxDB + HA volání)
+httpx==0.27.0
+
+# Logování
+structlog==24.1.0                  # strukturované JSON logy
+
+# Rate limiting
+slowapi==0.1.9
+
+# File upload (fotky jídel — aktivováno 2026-07, enable_photo_upload=true)
+# AUD8-021: 0.0.27 = CVE-2026-53539 (HIGH, kvadraticke parsovani querystringu se
+# strednikem → CPU DoS), CVE-2026-53537/53538 (parameter smuggling),
+# CVE-2026-53540 (zaporny Content-Length nabufferuje cele telo do pameti).
+# Opraveno v 0.0.30 / 0.0.31 → bereme 0.0.32.
+python-multipart==0.0.32           # multipart/form-data; GB-028 + AUD8-021 DoS fix
+# AUD8-021: 10.2.0 = CVE-2024-28219 (HIGH, buffer overflow) + cela davka
+# 2026 nalezu (out-of-bounds zapis v paste/crop a RankFilter, decompression
+# bomby v PDF/JPEG2000/fontech). Dekodujeme UZIVATELEM nahrany obrazek
+# (services/storage_service.py: Image.open → convert → thumbnail → WebP), takze
+# tohle je realna utocna plocha, ne teorie. Vse zavreno v 12.3.0.
+# ⚠️ Pillow 12 vyzaduje Python >= 3.10 (produkce bezi 3.12, CI 3.12 — OK).
+Pillow==12.3.0                     # resize + WebP konverze fotek (~10 MB)
+
+# Timezone
+python-dateutil==2.9.0
+
+# SMTP (async email sending for password reset)
+# AUD8-021: 3.0.1 = CVE-2026-53533 (SMTP command injection pres CR/LF v adrese
+# odesilatele/prijemce), opraveno v 5.1.1. Volane API (`aiosmtplib.send(msg,
+# hostname=, port=, username=, password=, use_tls=, timeout=)`) je v 5.x stejne
+# — overeno introspekci signatury.
+aiosmtplib==5.1.2
+
+# Garmin Connect integration (M109)
+# AUD8-021: garminconnect < 0.3.5 = CVE-2026-54447 (HIGH) — ukladalo OAuth token
+# store se spatnymi pravy. Podlaha zvednuta; balik je plovouci, takze cisty build
+# uz dnes bere novejsi. ⚠️ garminconnect 0.3.5 vyzaduje Python >= 3.12
+# (produkce i CI bezi 3.12; lokalni venv na 3.10/3.11 by na tom spadl).
+garminconnect>=0.3.5               # unofficial Garmin Connect API wrapper (M111: upgraded for auth fix)
+garth>=0.4.0                       # garminconnect OAuth layer — explicit for GarthHTTPError import
+cryptography>=48.0.1               # Fernet encryption for Garmin OAuth tokens (AUD8-021: < 48.0.1 = zranitelny OpenSSL ve wheelu)
+
+# M150g: Server-side PDF generation
+# AUD8-021: weasyprint < 68.0 = CVE-2025-68616 (SSRF ochrana obejitelna pres HTTP
+# redirect). Report si tahá externi asset (Chart.js z CDN — viz AUD8-022), takze
+# fetch vrstva WeasyPrintu je exponovana.
+weasyprint>=68.0                   # HTML → PDF conversion
+
+# M181: Rate of Fall — Savitzky-Golay filtr (vyhlazeni CGM pred detekci poklesu)
+scipy>=1.11.0
+
+# Dexcom Share (2026-07): druhy CGM zdroj vedle Libre — neoficialni follower
+# API (~5 min, EU region). Cte Dexcom Share cloud, ne senzor primo. Mirror LLU.
+#
+# 2026-08-06: spodni mez zvednuta 0.3.0 -> 0.5.0. DUVOD (overeno na wheelech):
+#   0.3.x  Dexcom(username, password, ous: bool)      — pozicni
+#   0.4.x  Dexcom(*, password, account_id, username, ous) — KEYWORD-ONLY, bez
+#          `region` => oba pokusy v _build_client spadnou na TypeError; 0.4.x
+#          je pro nas ROZBITA a `>=0.3.0` ji nechavalo v povolenem rozsahu
+#   0.5.x  Dexcom(*, password, account_id, username, region) — to, co volame,
+#          + nativni prihlaseni pres Account ID (nutne pro ucty zalozene
+#          e-mailem/telefonem, tj. bezne u G7). Vyzaduje Python >=3.9 (mame 3.12)
+pydexcom>=0.5.0
+
+# F9 Darovani dat (23. 10. 2026, K6): sifrovani balicku age (verejny klic
+# prijemce). Overeno na PyPI 23. 10. 2026: pyrage 1.4.0 (vydano 2026-08-23),
+# licence MIT, requires_python >=3.10, wheely cp310-abi3 pro
+# manylinux x86_64 + aarch64, win_amd64 a macOS (abi3 => i Python 3.12).
+# Import je LINY (services/donation/balicek.py) => kdyby chybel, darovani
+# hlasi reason_code 'encryption_unavailable' a start aplikace NESPADNE.
+pyrage==1.4.0
+
+# ─────────────────────────────────────────────────────────────────────────────
+# AUD8-021 — CO ZUSTAVA VEDOME OTEVRENE (stav 2026-08-04)
+# ─────────────────────────────────────────────────────────────────────────────
+# starlette 0.47.2 zavira obe CVE z auditu. NEZAVIRA ctyri novejsi, ktere maji
+# opravu az v rade starlette 1.x:
+#   CVE-2026-54283 (HIGH)     limity request.form() se tise ignoruji u
+#                             application/x-www-form-urlencoded   → fix 1.3.1
+#   CVE-2026-48710 (MODERATE) chybejici validace Host hlavicky otravi
+#                             request.url.path                    → fix 1.0.1
+#   CVE-2026-48817 (MODERATE) libovolna HTTP metoda pres getattr na
+#                             HTTPEndpoint (nepouzivame HTTPEndpoint) → fix 1.1.0
+#   CVE-2026-48818 (HIGH)     UNC cesty ve StaticFiles na WINDOWS
+#                             (produkce je Linux → netyka se nas)  → fix 1.1.0
+# Proc ne ted: starlette >= 1.0 potrebuje fastapi >= ~0.135, ta vyzaduje
+# pydantic >= 2.9 (mame 2.6.3). To uz NENI minimalni upgrade — je to zaroven
+# skok pres celou validacni vrstvu (schemas/), kterou v tomhle prostredi nejde
+# poradne overit (HTTP testy potrebuji Postgres). Patri to do samostatne vlny
+# s plnym pytest bezem proti DB.
+# Zmirneni do te doby: `nginx/nginx.conf:11` ma `client_max_body_size 12M`, coz
+# strop na velikost tela drzi PRED aplikaci. Host: nginx ma `server_name`, ale
+# NEMA catch-all default_server, ktery by neznamy Host odmitl — CVE-2026-48710
+# tedy neni plne zmirnene, jen omezene tim, ze zadny bezpecnostni rozhodovani
+# nestoji na `request.url.path` z Host hlavicky.
+#
+# Dale vedome NEZAVRENO:
+#   uvicorn 0.27.1 — bez znameho CVE, ale davno za soucasnou radou (viz AUD8-045
+#   SBOM / pravidelna obnova). Nechavam, aby se nemenil HTTP/WS stack zaroven
+#   s frameworkem.

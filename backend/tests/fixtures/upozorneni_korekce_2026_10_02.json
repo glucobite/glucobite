@@ -1,0 +1,29 @@
+{
+  "_popis": "B9 (medicinsky audit 2026-10): spolecny fixture podminek N1-N3 pro server (services/upozorneni_korekce.py) i mobil (lib/core/utils/upozorneni_korekce.dart). Pravidlo 0.8 - server i mobil musi pocitat totez. Cas 'now' je spolecny, 'posledni_jidlo' = cas posledniho jidla (UTC) nebo null, 'iob_u' v ocekavani = IOB zaokrouhlene na 0,1 U (pul nahoru).",
+  "now": "2026-10-02T12:00:00Z",
+  "pripady": [
+    {"nazev": "jidlo pred 20 min => nic", "cgm": 9.0, "korekcni_cil": 5.8, "rychlost": 0.0, "posledni_jidlo": "2026-10-02T11:40:00Z", "iob": 0.0, "ocekavano": []},
+    {"nazev": "jidlo presne pred 30 min => N1 (mez vcetne)", "cgm": 9.0, "korekcni_cil": 5.8, "rychlost": 0.0, "posledni_jidlo": "2026-10-02T11:30:00Z", "iob": 0.0, "ocekavano": [{"kod": "N1", "jidlo_v": "2026-10-02T11:30:00Z"}]},
+    {"nazev": "jidlo pred 1 h => N1", "cgm": 9.0, "korekcni_cil": 5.8, "rychlost": 0.0, "posledni_jidlo": "2026-10-02T11:00:00Z", "iob": 0.0, "ocekavano": [{"kod": "N1", "jidlo_v": "2026-10-02T11:00:00Z"}]},
+    {"nazev": "jidlo presne pred 3 h => N1 (mez vcetne)", "cgm": 9.0, "korekcni_cil": 5.8, "rychlost": 0.0, "posledni_jidlo": "2026-10-02T09:00:00Z", "iob": 0.0, "ocekavano": [{"kod": "N1", "jidlo_v": "2026-10-02T09:00:00Z"}]},
+    {"nazev": "jidlo pred 3 h 10 min => nic", "cgm": 9.0, "korekcni_cil": 5.8, "rychlost": 0.0, "posledni_jidlo": "2026-10-02T08:50:00Z", "iob": 0.0, "ocekavano": []},
+    {"nazev": "bez jidla => nic", "cgm": 9.0, "korekcni_cil": 5.8, "rychlost": 0.0, "posledni_jidlo": null, "iob": 0.0, "ocekavano": []},
+    {"nazev": "rychlost -0,04 => N2", "cgm": 9.0, "korekcni_cil": 5.8, "rychlost": -0.04, "posledni_jidlo": null, "iob": 0.0, "ocekavano": [{"kod": "N2"}]},
+    {"nazev": "rychlost -0,02 => nic", "cgm": 9.0, "korekcni_cil": 5.8, "rychlost": -0.02, "posledni_jidlo": null, "iob": 0.0, "ocekavano": []},
+    {"nazev": "rychlost presne -0,03 => nic (ostre mensi)", "cgm": 9.0, "korekcni_cil": 5.8, "rychlost": -0.03, "posledni_jidlo": null, "iob": 0.0, "ocekavano": []},
+    {"nazev": "rychlost neznama => nic", "cgm": 9.0, "korekcni_cil": 5.8, "rychlost": null, "posledni_jidlo": null, "iob": 0.0, "ocekavano": []},
+    {"nazev": "CGM pod korekcnim cilem pri poklesu => nic", "cgm": 5.5, "korekcni_cil": 5.8, "rychlost": -0.08, "posledni_jidlo": "2026-10-02T11:00:00Z", "iob": 2.0, "ocekavano": []},
+    {"nazev": "CGM presne na korekcnim cili => nic", "cgm": 5.8, "korekcni_cil": 5.8, "rychlost": -0.08, "posledni_jidlo": "2026-10-02T11:00:00Z", "iob": 2.0, "ocekavano": []},
+    {"nazev": "korekcni cil neznamy => nic", "cgm": 9.0, "korekcni_cil": null, "rychlost": -0.08, "posledni_jidlo": "2026-10-02T11:00:00Z", "iob": 2.0, "ocekavano": []},
+    {"nazev": "CGM neznama => nic", "cgm": null, "korekcni_cil": 5.8, "rychlost": -0.08, "posledni_jidlo": "2026-10-02T11:00:00Z", "iob": 2.0, "ocekavano": []},
+    {"nazev": "N1 + N2 => jeden box, dva radky (poradi N2, N1)", "cgm": 9.0, "korekcni_cil": 5.8, "rychlost": -0.05, "posledni_jidlo": "2026-10-02T11:00:00Z", "iob": 0.2, "ocekavano": [{"kod": "N2"}, {"kod": "N1", "jidlo_v": "2026-10-02T11:00:00Z"}]},
+    {"nazev": "aktivni inzulin 0,4 U => nic", "cgm": 9.0, "korekcni_cil": 5.8, "rychlost": 0.0, "posledni_jidlo": null, "iob": 0.4, "ocekavano": []},
+    {"nazev": "aktivni inzulin 0,6 U => N3 s cislem", "cgm": 9.0, "korekcni_cil": 5.8, "rychlost": 0.0, "posledni_jidlo": null, "iob": 0.6, "ocekavano": [{"kod": "N3", "iob_u": 0.6}]},
+    {"nazev": "aktivni inzulin presne 0,5 U => N3", "cgm": 9.0, "korekcni_cil": 5.8, "rychlost": 0.0, "posledni_jidlo": null, "iob": 0.5, "ocekavano": [{"kod": "N3", "iob_u": 0.5}]},
+    {"nazev": "aktivni inzulin 0,49 U => nic (prah na surove hodnote)", "cgm": 9.0, "korekcni_cil": 5.8, "rychlost": 0.0, "posledni_jidlo": null, "iob": 0.49, "ocekavano": []},
+    {"nazev": "IOB 1,25 U => text 1,3 (pul nahoru)", "cgm": 9.0, "korekcni_cil": 5.8, "rychlost": 0.0, "posledni_jidlo": null, "iob": 1.25, "ocekavano": [{"kod": "N3", "iob_u": 1.3}]},
+    {"nazev": "IOB nezname => nic", "cgm": 9.0, "korekcni_cil": 5.8, "rychlost": 0.0, "posledni_jidlo": null, "iob": null, "ocekavano": []},
+    {"nazev": "vse tri => poradi N2, N1, N3", "cgm": 10.4, "korekcni_cil": 5.8, "rychlost": -0.06, "posledni_jidlo": "2026-10-02T10:15:00Z", "iob": 2.34, "ocekavano": [{"kod": "N2"}, {"kod": "N1", "jidlo_v": "2026-10-02T10:15:00Z"}, {"kod": "N3", "iob_u": 2.3}]},
+    {"nazev": "jidlo v budoucnosti => nic", "cgm": 9.0, "korekcni_cil": 5.8, "rychlost": 0.0, "posledni_jidlo": "2026-10-02T12:30:00Z", "iob": 0.0, "ocekavano": []}
+  ]
+}

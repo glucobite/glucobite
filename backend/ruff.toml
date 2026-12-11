@@ -1,0 +1,144 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# Ruff — konfigurace lintu backendu.  AUD8-037 (2026-08-04).
+#
+# Do teď backend žádnou konfiguraci NEMĚL: CI (`.github/workflows/ci.yml`, job
+# `lint`) pouštělo `ruff check .` s vestavěnými defaulty, tj. `E4,E7,E9,F`
+# a `target-version` odhadnutou z prostředí. Brána byla trvale ČERVENÁ
+# (400 nálezů na ruff 0.3.2), takže se na ni nikdo nedíval a fakticky nic
+# nehlídala.
+#
+# Tenhle soubor dělá dvě věci:
+#   1. Zafixuje, CO se lintuje, aby výsledek nezávisel na tom, kdo ruff pustí
+#      (hlavně `target-version = "py312"` — produkce i CI běží na 3.12
+#      a `routers/report_html.py` používá PEP 701 f-stringy, které se na 3.10
+#      ani nerozparsují).
+#   2. Zapíše NATVRDO a s odůvodněním, které nálezy jsou vědomě potlačené
+#      (sekce `[lint.per-file-ignores]`) — ať je to greppatelné a ať se to
+#      nemusí znovu domýšlet u dalšího auditu.
+#
+# Spuštění (stejné jako v CI):
+#     cd backend && ruff check .
+# Jen to, co jde bezpečně opravit strojově:
+#     cd backend && ruff check . --fix          # aplikuje jen SAFE fixy
+# Přehled po pravidlech:
+#     cd backend && ruff check . --statistics
+#
+# POZOR: `ruff check . --fix` NIKDY nepouštět naslepo přes celý repozitář a
+# rovnou commitnout. `models/__init__.py` obsahuje importy modelů, které se
+# NIKDE nepoužívají jménem — jsou tam kvůli registraci do `Base.metadata`
+# (Alembic autogenerate + resolution cizích klíčů). Proto jsou VŠECHNY
+# vyjmenované v `__all__`; kdyby z něj někdo model vypustil, ruff ho nahlásí
+# jako F401 a `--fix` ho smaže → `NoReferencedTableError`.
+#
+# Verze: CI pinuje `ruff==0.3.2` (backend/requirements-dev.txt). Konfigurace je
+# psaná tak, aby platila i pro novější ruff, ale baseline (0 nálezů) je ověřená
+# na 0.3.2. Před bumpem ruffu počítej s novou vlnou nálezů.
+# ─────────────────────────────────────────────────────────────────────────────
+
+target-version = "py312"
+line-length = 100
+
+# Virtualenvy jsou v .gitignore (ruff je proto přeskočí), tohle je pojistka
+# pro případ, že by se ruff pustil s `--no-respect-gitignore`.
+extend-exclude = [".venv", ".venv-py312-broken-20260716"]
+
+[lint]
+select = [
+    # ── Baseline = přesně to, co lintovalo CI dosud (ruff default) ──────────
+    "E4",     # importy (pycodestyle)
+    "E7",     # mj. E701/E702 víc příkazů na řádku, E711/E712 == None/True/False,
+              #     E722 holý `except:`  ← ten má v kódu 0 nálezů, ať to vydrží
+    "E9",     # syntaktické chyby (E999) — pojistka, že se soubor vůbec parsuje
+    "F",      # pyflakes: nepoužité importy/proměnné, redefinice, f-stringy
+
+    # ── Přidáno v AUD8-037. Všechna tato pravidla mají DNES 0 nálezů, takže
+    #    nezpůsobila jediný řádek diffu — hlídají jen budoucí regrese v tom,
+    #    na čem téhle aplikaci reálně záleží. ────────────────────────────────
+    "ASYNC",  # blokující volání (open/sleep/subprocess) uvnitř `async def`.
+              # Backend obsluhuje CGM poller i alarmy na jednom event loopu —
+              # blokující volání v async cestě = zamrzlé alarmy (viz AUD8-030
+              # bcrypt → to_thread, AUD8-015 report → run_cpu).
+    "DTZ",    # naivní datetime (bez tzinfo), `datetime.now()` bez tz,
+              # `date.today()`, `strptime` bez %z.  Timezone je historicky
+              # NEJČASTĚJŠÍ zdroj chyb v tomhle projektu (report v UTC, CGM
+              # dedup, DST okno reportu) → od teď to hlídá linter.
+    "LOG",    # špatné použití logging API
+    "W6",     # zastaralé konstrukce (mj. neplatné escape sekvence)
+
+    # flake8-bugbear, vybraná pravidla (NE celé "B" — viz poznámka níž):
+    "B002",   # `++x` nedělá to, co vypadá
+    "B004",   # `hasattr(x, "__call__")` místo `callable(x)`
+    "B005",   # `.strip()` s víceznakovým argumentem (klasická tichá chyba)
+    "B006",   # MUTABLE DEFAULT ARGUMENT — dnes 0 nálezů, ať to tak zůstane
+    "B012",   # break/return/continue uvnitř `finally` (spolkne výjimku!)
+    "B013",   # zbytečně zabalený jednoprvkový tuple ve `except`
+    "B014",   # duplicitní typ výjimky ve `except`
+    "B015",   # porovnání bez efektu (typicky zapomenutý `assert`)
+    "B016",   # `raise` nad ne-výjimkou
+    "B018",   # výraz bez efektu na samostatném řádku
+    "B021",   # f-string jako docstring (docstring pak neexistuje)
+    "B026",   # `*args` za keyword argumentem
+    "B029",   # `except ():` — nechytá nic
+    "B030",   # nesmyslný handler ve `except`
+    "B032",   # `x: int = 1` vs `x:int` — omylem anotace místo přiřazení
+    "B033",   # duplicitní hodnota v množině
+]
+
+# Globální `ignore` je ZÁMĚRNĚ prázdný — potlačení patří ke konkrétnímu
+# souboru (níž) nebo na konkrétní řádek (`# noqa: KÓD  # důvod`).
+#
+# Jediná výjimka, kterou jsem zvažoval a NEZAŘADIL: celé "B" (bugbear).
+# Důvod: B008 („nevolej funkci v defaultu argumentu") má 426 nálezů a všechny
+# jsou `= Depends(...)` / `= Query(...)`, což je DOKUMENTOVANÝ idiom FastAPI —
+# pravidlo by tu neznamenalo nic než 426 falešných poplachů. Podobně B023
+# (12 nálezů) je tady všude falešný: uzávěry se volají ve stejné iteraci cyklu,
+# ve které vznikly (AGP percentily, backtest summarize). Proto vybraná
+# podmnožina B výše místo "B" + dlouhý `ignore`.
+#
+# NEZAŘAZENO také B905 (`zip()` bez `strict=`): na `target-version = "py312"`
+# má 95 nálezů a „oprava" NENÍ kosmetická — `strict=True` mění chování
+# (nestejně dlouhé sekvence začnou vyhazovat `ValueError` místo tichého
+# zkrácení). Řada těch zipů páruje CGM řady s inzulínem/wearables, kde nestejná
+# délka je normální stav dat. Patří to do samostatné revize, ne do lint úklidu.
+ignore = []
+
+[lint.per-file-ignores]
+# ── routers/report_html.py — generátor HTML reportu (klinický modul) ────────
+# F541 (219×): `f'...'` bez placeholderu. VŠECHNY jsou části víceřádkové
+#   implicitní konkatenace, kde OSTATNÍ části placeholder mají:
+#       (f'<td>' f'{hodnota}' f'</td>')
+#   Odstranit `f` jen z některých částí bloku je horší kód než nechat ho, a
+#   znamenalo by to 219 změněných řádků v souboru, který generuje lékařský
+#   report. Nula funkčního přínosu, nenulové riziko → potlačeno.
+# E701/E702: kompaktní jednořádkové stráže v barevných/prahových mapách
+#   (`if v < 3.9: return "#dc2626"`). Přeformátování by sáhlo přímo na řádky
+#   s klinickými prahy — přesně to, co se v tomhle souboru dělat nemá.
+"routers/report_html.py" = ["F541", "E701", "E702"]
+
+# ── routers/export_report.py — výpočet dat reportu (klinický modul) ─────────
+# E402 (35×): soubor má 7 615 řádků a importy ve třech blocích (ř. 6, 91–154,
+#   7435–7441) proložených definicemi funkcí. Přesun importů nahoru je sice
+#   mechanický, ale v modulu téhle velikosti a klinické váhy je to velký diff
+#   bez jediného funkčního přínosu (import-time chování se nemění). Vědomě
+#   ponecháno; až se soubor bude dělit na menší, spraví se to tam.
+# E701/E702: viz report_html.py — jednořádkové stráže v prahových blocích
+#   (bolus timing buckets, klasifikace krevního tlaku).
+"routers/export_report.py" = ["E402", "E701", "E702"]
+
+# ── scripts/ — offline nástroje (ML pipeline, backfilly, jednorázovky) ──────
+# E402: skripty musí PŘED importem projektových modulů dosypat `sys.path`
+#   a v některých případech dynamicky zaregistrovat všechny modely
+#   (`pkgutil.iter_modules(models)`) — importy proto legitimně nejsou nahoře.
+# DTZ: offline skripty pracují s naivními razítky datasetů (manifesty, CSV
+#   z veřejných studií); do produkční časové logiky nevstupují.
+"scripts/*" = ["E402", "DTZ"]
+
+# ── tests/ — naivní datetime ve fixturách je záměr ──────────────────────────
+# DTZ: testy si staví deterministická razítka (`datetime(2026, 1, 1, 8, 0)`)
+#   právě proto, aby nezávisela na zóně stroje. Vynucovat tam tzinfo by testy
+#   jen znečitelnilo. Produkčního kódu se to netýká.
+"tests/*" = ["DTZ"]
+
+# EOF buffer pro OneDrive integritu.
+# ..............................................
+# ..............................................

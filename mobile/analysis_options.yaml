@@ -1,0 +1,29 @@
+include: package:flutter_lints/flutter.yaml
+
+analyzer:
+  exclude:
+    # ⭐ 2026-09-09: vendorovaný fork balíčku `health` (viz
+    # third_party/health/README-GLUCOBITE-FORK.md). Je to CIZÍ kód s VLASTNÍM
+    # analysis_options.yaml (strict-casts, strict-inference…) a naše lint
+    # pravidla níž (prefer_single_quotes, always_use_package_imports…) by na
+    # něm hlásily desítky nálezů ⇒ `flutter analyze` by nebyl „No issues found"
+    # a brána buildu by křičela nad kódem, který ⛔ záměrně needitujeme.
+    # ⚠️ Dart část forku je byte-identická s upstreamem; opravy jsou jen v Kotlinu.
+    - third_party/**
+    - build/**
+    - android/**
+    - ios/**
+    - web/**
+    - windows/**
+    - macos/**
+    - linux/**
+
+linter:
+  rules:
+    prefer_const_constructors: true
+    require_trailing_commas: true
+    always_use_package_imports: true
+    prefer_const_declarations: true
+    prefer_const_literals_to_create_immutables: true
+    avoid_print: true
+    prefer_single_quotes: true

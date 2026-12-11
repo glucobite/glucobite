@@ -1,0 +1,51 @@
+name: "🐞 Chyba v aplikaci nebo na serveru"
+description: Něco nefunguje, jak má (appka, server, report).
+labels: ["chyba"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ⛔ **Žádná zdravotní data, jména, e-maily, hesla, klíče ani obsah `.env`.** Hlášení je veřejné.
+        Snímky obrazovky jen bez jména a bez čísel, podle kterých by šlo poznat konkrétního člověka.
+        🚑 Zdravotní potíž teď = **155 / 112**, ne GitHub.
+        GlucoBite je aplikace ve vývoji. Sestavujete si ji a používáte na vlastní odpovědnost.
+  - type: input
+    id: verze
+    attributes:
+      label: Verze
+      description: Sestava, appka (Nastavení → O aplikaci), server (dohled → Systém → Verze součástí), případně commit repa.
+      placeholder: "Sestava 1.0.0 — appka 1.52.0+72, server 1.56.11"
+    validations:
+      required: true
+  - type: dropdown
+    id: dil
+    attributes:
+      label: Kterého dílu se to týká
+      options: ["mobilní appka", "server (backend)", "dohledové centrum", "report pro lékaře", "instalace / deploy", "nevím"]
+    validations:
+      required: true
+  - type: textarea
+    id: kroky
+    attributes:
+      label: Kroky, jak to zopakovat
+      placeholder: "1. … 2. … 3. …"
+    validations:
+      required: true
+  - type: textarea
+    id: ocekavano
+    attributes:
+      label: Co jste čekali a co se stalo
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Výpis z logu (bez osobních údajů)
+      render: text
+  - type: checkboxes
+    id: soukromi
+    attributes:
+      label: Kontrola soukromí
+      options:
+        - label: V hlášení nejsou zdravotní data, jména, e-maily, hesla ani klíče.
+          required: true

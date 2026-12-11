@@ -1,0 +1,20 @@
+backend/.venv
+**/.venv
+**/__pycache__
+**/*.pyc
+.git
+.github
+.obsidian
+docs
+frontend
+mobile
+garmin-widget
+nginx
+ssl
+data
+logs
+_UI a UX
+*.md
+*.png
+*.jks
+*.apk

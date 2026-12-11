@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://glucobite.app/contracts/donation/v1/revocation.schema.json",
+  "title": "GlucoBite donation revocation.json (obsah .gbrevoke)",
+  "description": "Odvolani darovani. Prijemce overi sha256('gb-revoke-v1:' + revocation_code) == withdrawal_proof z manifestu drivejsich balicku darce.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "format_version", "kind", "donor_id", "revocation_code"],
+  "properties": {
+    "format": {"const": "glucobite-donation"},
+    "format_version": {"type": "string", "pattern": "^1\\.[0-9]+\\.[0-9]+$"},
+    "kind": {"const": "revocation"},
+    "donor_id": {"type": "string", "format": "uuid", "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"},
+    "revocation_code": {"type": "string", "pattern": "^[A-Z2-7]{4}(-[A-Z2-7]{4}){7}$"},
+    "scope": {"enum": ["all"]}
+  }
+}

@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://glucobite.app/contracts/donation/v1/meta.schema.json",
+  "title": "GlucoBite donation meta.json",
+  "description": "Jednotky, pokryti, DK11 souhrn chybejicich udaju, potvrzeni souhlasu. Chybejici != 0.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format_version", "units", "conversion_factor", "missing_is_not_zero", "dst_reveals_shift",
+    "tz_history_known_since", "coverage", "dropped_rows_by_reason", "deleted_coverage",
+    "consent_receipt", "exporter_version", "backend_version", "mobile_version", "gb_missing",
+    "gb_meal_names"
+  ],
+  "properties": {
+    "format_version": {"type": "string", "pattern": "^1\\.[0-9]+\\.[0-9]+$"},
+    "units": {
+      "type": "object",
+      "additionalProperties": {"type": "string"},
+      "required": ["sgv", "gb_mmol", "insulin", "carbs"]
+    },
+    "conversion_factor": {"const": 18.0},
+    "missing_is_not_zero": {"const": true},
+    "dst_reveals_shift": {"const": true},
+    "tz_history_known_since": {"type": ["string", "null"], "format": "date-time"},
+    "coverage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["days_with_cgm", "cgm_gaps_over_30_min", "sensor_changes", "first", "last"],
+      "properties": {
+        "days_with_cgm": {"type": "integer", "minimum": 0},
+        "cgm_gaps_over_30_min": {"type": "integer", "minimum": 0},
+        "sensor_changes": {"type": "integer", "minimum": 0},
+        "first": {"type": ["string", "null"], "format": "date-time"},
+        "last": {"type": ["string", "null"], "format": "date-time"}
+      }
+    },
+    "dropped_rows_by_reason": {"type": "object", "additionalProperties": {"type": "integer", "minimum": 0}},
+    "deleted_coverage": {"const": "soft_delete_only"},
+    "consent_receipt": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["purpose", "version", "text_sha256"],
+      "properties": {
+        "purpose": {"const": "data_donation"},
+        "version": {"type": ["integer", "null"]},
+        "text_sha256": {"type": ["string", "null"], "pattern": "^[0-9a-f]{64}$"}
+      }
+    },
+    "categories": {"type": "object", "additionalProperties": {"type": "boolean"}},
+    "exporter_version": {"type": "string"},
+    "backend_version": {"type": ["string", "null"]},
+    "mobile_version": {"type": ["string", "null"], "maxLength": 32},
+    "gb_meal_names": {"type": "boolean"},
+    "gb_missing": {
+      "type": "object",
+      "additionalProperties": {"type": "string", "pattern": "^[a-z0-9_]+$"}
+    },
+    "contact": {
+      "type": "object",
+      "description": "F9-S (nepovinne): dobrovolny kontakt darce, jen pri vyslovnem opt-in; jinak klic chybi.",
+      "additionalProperties": false,
+      "required": ["email"],
+      "properties": {"email": {"type": "string", "maxLength": 254, "format": "email"}}
+    }
+  }
+}

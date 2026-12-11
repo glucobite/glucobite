@@ -1,0 +1,677 @@
+{% extends "base.html" %}{% from "macros.html" import source_state, unavailable, metric_card, metric_row, status_badge, empty_state, help_bubble, version_line, version_verdict, local_time %}
+{% block title %}Systém · GlucoBite Dohled{% endblock %}{% block content %}
+<section class="page-heading"><p class="eyebrow">Systém</p><h1>Health, migrace a plánované úlohy</h1><p>Zastaralé a neznámé hodnoty se nikdy netváří jako OK.</p></section>
+{{ source_state(sources.system, 'Technický stav systému') }}{{ unavailable(sources.system) }}{% set data=sources.system.data or {} %}
+{% set labels={'database':'🗄️ Databáze','migrations':'🧱 Migrace schématu','schedulers':'⏰ Plánované úlohy','storage':'📁 Úložiště souborů'} %}{% set helps={'database':'PostgreSQL, kde jsou všechna data. Srdce úložiště. Ideál: ok.','migrations':'Jestli je struktura databáze na poslední verzi Alembic. Rozjetá migrace znamená riziko chyb. Ideál: ok a current == head.','schedulers':'⭐ Měří ŽIVOST smyček na pozadí: že tikají a že tik neskončil výjimkou. ⛔⛔ NEŘÍKÁ, ŽE TEČOU DATA — a tohle je ten rozdíl, který 1.–4. 9. 2026 stál tři dny slepého backendu: Oura vrací poruchu NÁVRATOVOU HODNOTOU ({"status":"error"}), ne výjimkou, takže smyčka „doběhla bez chyby“ a karta svítila zeleně, zatímco tři dny nepřiteklo nic. Zelená tady tedy znamená „smyčka žije“, ⛔ ne „data přitekla“. Že data opravdu tečou, hlídá karta „🚰 Tok dat ze zdrojů“ níž (per zdroj) a stránka Pacienti (per člověk); u Oury a Libre navíc smyčka sama hlásí do „Chyby appky“ řádek `…ingest_stale`, když dlouho nic nezapsala. Ideál: ok.','storage':'Skutečný zápisový test do /app/data (nahrané lékařské dokumenty + cache reportu). Když selže, uploady tiše nefungují a report se počítá pořád dokola. Ideál: ok.'} %}
+{% if sources.system.data %}<section class="card-grid compact" aria-label="Technické komponenty">
+  {% for key in ['database','migrations','schedulers','storage'] %}{% set item=data[key] or {} %}{{ metric_card(labels[key],key,item.state or 'unknown',helps[key],item.state or sources.system.state) }}{% endfor %}
+</section>
+{#
+  🎯 2026-09-24 — JAK DOPADLA UPOZORNĚNÍ (trefná / planá / ❔ nevíme).
+
+  ⛔⛔ PROČ: do dneška se nikde nesčítalo, kolik varování bylo trefných.
+  Per-notifikační `notification_log.outcome` existoval, ⛔ ale nikdo ho
+  neviděl. Backend teď sčítá per smyčka (`task_registry.record_outcome`,
+  ~90 min PO doručení, best-effort) a posílá to sem v
+  `schedulers.items[].outcome`.
+
+  ⭐⭐ *Údaj, který nikdo neuvidí, je totéž jako údaj, který neexistuje.*
+
+  ⛔ ŽÁDNÝ POPLACH a ⛔ ŽÁDNÝ `status-badge` (poslední argument `none`):
+  dashboard.js počítá stav platformy z odznaků a úspěšnost alarmů ⛔ není
+  porucha — je to údaj na ranní pohled. ⛔ Nevstupuje ani do karty
+  „Plánované úlohy" nahoře (ta měří ŽIVOST smyčky, ⛔ ne trefnost).
+  ⭐ Tři stavy: 🎯 měří a má data · ❔ zatím nevíme (⛔ ne 0 %) · ⚪ neměří
+  (⛔ nevypisuje se, ať údaj neutopí). Popisky žijí v `policy.py`.
+  ⛔ Žádná pacientská data: součty per smyčka, bez user_id a bez glykémie.
+#}
+{% set uspesnost = outcome_summary((data.schedulers or {}).get('items')) %}
+<section class="panel" aria-label="Úspěšnost upozornění">
+  <div class="section-title">
+    <div><p class="eyebrow">Od startu backendu · součty per smyčka · ⛔ žádný poplach</p><h2>🎯 Úspěšnost upozornění</h2></div>
+    {{ help_bubble('Úspěšnost upozornění', 'Kolik upozornění (hypo / high / po jídle / proaktivní) se ~90 min po doručení NAPLNILO (trefa), kolik NE (planý poplach) a kolik NEŠLO vyhodnotit (❔ — chyběla CGM data nebo nezařaditelný typ). ⭐ Úspěšnost = trefy / (trefy + plané), ⛔ BEZ ❔: výpadek senzoru není planý poplach a nesmí úspěšnost ředit. ⛔ Bez dat je úspěšnost „nevíme“, ⛔ ne 0 %. Součty jsou od startu backendu (procesní paměť) — po deployi začínají znovu. ⛔ Nic tu nepípá a nic to nebarví: alarmy se doručují bez ohledu na tenhle údaj a zápis výsledku se děje až potom, mimo alarmovou cestu (backend tests/test_vysledek_upozorneni_2026_09_24.py). Sčítá se jen za účty se souhlasem care_analytics.') }}
+  </div>
+  {% if uspesnost.present and uspesnost.rows %}
+  <div class="metric-table">
+    {% for r in uspesnost.rows %}
+      {% if r.state == 'measured' %}{% set hodnota = 'trefných ' ~ r.hit ~ ' · planých ' ~ r.miss ~ ' · ❔ nevíme ' ~ r.unknown ~ (' · úspěšnost ' ~ ('%.1f'|format(r.hit_rate_pct)) ~ ' %' if r.hit_rate_pct is not none else ' · úspěšnost nevíme (jen ❔)') %}
+      {% elif r.state == 'unknown' %}{% set hodnota = r.icon ~ ' ' ~ r.short ~ ' — zatím 0 vyhodnocených' %}
+      {% else %}{% set hodnota = r.icon ~ ' ' ~ r.short ~ ' — přesto přišel součet ' ~ r.total %}{% endif %}
+      {{ metric_row(r.icon ~ ' ' ~ r.label, 'system.schedulers[' ~ r.name ~ '].outcome', hodnota, r.help ~ ' Trefných ' ~ r.hit ~ ', planých ' ~ r.miss ~ ', ❔ ' ~ r.unknown ~ ' (celkem ' ~ r.total ~ ').', none) }}
+    {% endfor %}
+  </div>
+  {% elif uspesnost.present %}
+  <p class="chart-note" data-code="system.schedulers.outcome">❔ <strong>zatím nevíme</strong> — backend součty posílá, ale žádná smyčka zatím nic nevyhodnotila (vyhodnocuje se ~90 min po alarmu; po deployi se začíná od nuly). ⛔ Není to „v pořádku“ ani 0 %.</p>
+  {% else %}
+  <p class="chart-note" data-code="system.schedulers.outcome">❔ <strong>nevíme</strong> — backend v `schedulers.items` pole `outcome` neposlal (starší backend, nebo registr výsledků selhal) ⇒ o úspěšnosti upozornění ⛔ netvrdíme nic.</p>
+  {% endif %}
+</section>
+{% endif %}
+{% set source_labels={'dexcom':'Dexcom','libre':'Libre','syai':'Syai','garmin':'Garmin','oura':'Oura','health_connect':'Health Connect'} %}
+{#
+  ⭐ 2026-09-07 — SONDA, KTERÁ MĚLA PRAVDU, A NIKDO JI NEVIDĚL.
+
+  ⛔⛔ PROČ TOHLE VZNIKLO: 1.–4. 9. 2026 byl backend tři dny slepý (Oura
+  nestahovala) a dohled celou dobu svítil zeleně; ⛔ našel to člověk.
+  `/system → data.ingest` (`admin_dashboard_service._ingest_freshness`) měla
+  Ouru správně jako ⏳ zastaralou — jenže se ⛔ NIKDE NEVYKRESLOVALA. Jediné,
+  co z ní bylo vidět, byl odznak „Technický stav systému" nahoře: obálka
+  `/system` bere `_worst_state` VČETNĚ ingestu, takže nad čtyřmi zelenými
+  kartami svítilo ⏳ „Zastaralé" ⛔ bez jediného řádku, PROČ. A nevysvětlená
+  žlutá je nejrychlejší způsob, jak se naučit žlutou ignorovat.
+
+  ⭐ TAHLE TABULKA JE TA CHYBĚJÍCÍ ODPOVĚĎ „proč je odznak nahoře ⏳".
+
+  ⛔ ŽÁDNÁ PACIENTSKÁ DATA: je to maximum přes CELOU platformu, tedy tvrzení
+  o TOKU ZDROJE („kdy sem naposledy něco přiteklo"), ⛔ ne o člověku. Žádné
+  jméno, žádný pseudonym, žádná fyziologická hodnota — jen čas a stav.
+  ⚠️ Tahle sonda k-anonymitu NEMÁ (⛔ nikdy neměla) — ⭐ a právě proto měla
+  1.–4. 9. 2026 jako jediná pravdu o výpadku Oury.
+  ⭐ 2026-09-18 majitel rozhodl, že se práh sundá z CELÉHO dohledu a nahradí
+  anonymizací (viz `admin_dashboard_service.K_THRESHOLD`) ⇒ ⛔ karta
+  „📡 Čerstvost ingestů" hned pod tím už taky neschovává; liší se od téhle
+  sondy jen tím, že agreguje PŘES ÚČTY (kolik jich má zdroj a kolika teče),
+  zatímco sonda ukazuje jediné maximum za platformu.
+
+  ⛔ ZDROJ, KTERÝ SEM NIKDY NIC NEDODAL, ⛔ NEDOSTÁVÁ ODZNAK (`state=none`):
+  `dashboard.js` počítá stav platformy z každého `status-badge` a
+  `not_instrumented` je ve `policy.WARNING_STATES` ⇒ nepoužívaný druhý CGM by
+  stránku barvil žlutě NAPOŘÁD. To je přesně ta past z „Přehledu" (tři
+  roadmapové karty K8). ⭐ Vidět je to pořád — jen to nekřičí.
+
+  ⚪ 2026-09-09 (rozbor wearables, D-11) — ČTVRTÝ STAV `not_configured`:
+  backend 1.11.x+ u wearables (Garmin, Oura) říká, jestli zdroj má aspoň jeden
+  aktivní účet (token / spárování — `wearable_source_registry`). Když NIKDO,
+  je řádek ⚪ „nikdo ho nepoužívá" — ⛔ ne ⏳ stale, i kdyby v DB ležela 40 dní
+  stará data po odpojeném prstenu. ⛔ Stejně jako `not_instrumented` BEZ
+  ODZNAKU ⇒ nebarví platformu. ⭐ Řádek se NEVYNECHÁVÁ: tabulka je registr a
+  zmizelý řádek by se nedal odlišit od rozbité sondy. Odůvodnění u
+  `policy.INGEST_NOT_CONFIGURED`. Starší backend pole `configured` neposílá ⇒
+  větev se nikdy nespustí ⇒ chování jako dřív.
+#}
+{% set flow = data.ingest or [] %}
+<section class="panel" aria-label="Tok dat ze zdrojů">
+  <div class="section-title">
+    <div><p class="eyebrow">Platformní sonda · jediné maximum za platformu</p><h2>🚰 Tok dat ze zdrojů</h2></div>
+    {{ help_bubble('Tok dat ze zdrojů', 'Kdy naposledy dorazil do databáze záznam z daného zdroje — měřeno přes CELOU platformu, ne per člověka. ⭐ TOHLE je důvod, proč je odznak „Technický stav systému“ nahoře někdy ⏳: obálka /system počítá nejhorší stav VČETNĚ ingestu, takže stačí jeden zastaralý zdroj a celá hlavička zežloutne. Prahy: CGM 15/30 min, Garmin 90/180 min, Oura a Health Connect 36/72 h. ⚠️ U Oury a Health Connectu je kotva „kdy jsme řádek VLOŽILI“ (created_at), ⛔ ne „z kdy ta data jsou“ — po zpětném doplnění starého spánku se tedy zdroj tváří čerstvě. U CGM a Garminu je kotva čas měření, tedy správně. ⛔ Zdroj, který sem nikdy nic nedodal, nedostává odznak: nepoužívaný druhý CGM by jinak barvil platformu žlutě napořád. ⚪ U wearables (Garmin, Oura) backend navíc říká, jestli zdroj má aspoň jeden aktivní účet — když NIKDO, řádek je „nikdo ho nepoužívá“ bez odznaku, i kdyby v databázi ležela stará data po odpojeném zařízení. Není to porucha ani nejistota, je to volba uživatelů.') }}
+  </div>
+  <p>⭐ „Naposledy něco přiteklo" je <strong>tvrzení o zdroji</strong>, ⛔ ne o člověku — žádné jméno, pseudonym ani naměřená hodnota. ⛔ Zelená tady <strong>neznamená</strong>, že data tečou <em>každému</em>: stačí jediný živý účet. Otázku „funguje sledování TOMUHLE člověku?" zodpovídá stránka <a href="/patients">Pacienti</a>.</p>
+  {% if flow %}
+  {#
+    ⭐ 2026-09-07 (odpoledne) — SKUPINOVÝ VERDIKT NAD PĚTI NEZÁVISLÝMI ŘÁDKY.
+
+    ⛔⛔ PROČ: ráno přišlo „NEPŘITÉKAJÍ DATA — Libre, Health Connect", zatímco
+    Dexcom tekl 2 minuty zpátky. ⭐ Poplach nelhal, ⛔ ale odpovídal na špatnou
+    otázku. Ta správná není „teče Libre?", ale ⭐⭐ „VÍM, KOLIK MÁM CUKRU?".
+    Z pěti nezávislých řádků se ⛔ nedala přečíst; z tohohle jednoho ano.
+
+    ⚠️ TICHÁ POZNÁMKA: „jeden ze dvou CGM mlčí" je vidět ⭐ JEN TADY —
+    ⛔ webhook se na to neposílá. Pacient je v bezpečí (glykémie teče),
+    ⛔ ale přišel o zálohu, a to se nesmí ztratit úplně.
+
+    ⛔ ŽÁDNÝ `status_badge` (poslední argument `none`): `dashboard.js` počítá
+    stav platformy z odznaků a řádky zdrojů svůj odznak už mají ⇒ souhrn by
+    tutéž poruchu započítal DVAKRÁT a ⚠️ ztráta zálohy by barvila platformu,
+    přestože se kvůli ní ⛔ schválně nebudí.
+  #}
+  {% set skupina = ingest_group_summary(flow) %}
+  <div class="metric-table">
+    {{ metric_row('🩸 Glykémie (CGM jako skupina)', 'ingest.cgm_group', skupina.text, '⭐ CGM zdroje (Dexcom + Libre + Syai) se hodnotí JAKO SKUPINA, ⛔ ne po jednom: poplach ven jde teprve tehdy, když ⛔ ŽÁDNÝ z nich nemá čerstvá data — protože otázka není „teče Libre?“, ale „vím, kolik mám cukru?“. ⚠️ Když jeden ze dvou mlčí, je to vidět TADY a ⛔ nikam se to neposílá: glykémie teče dál, jen zmizela záloha. ⭐ Zdroj, který sem nikdy nic nedodal (nepoužívaný druhý senzor), skupinu ⛔ nedrží v poruše. ⛔ Ostatní zdroje (Garmin, Oura, Health Connect) CGM nejsou a zůstávají každý sám za sebe. Pravidlo žije v admin-dashboard/app/policy.py → CGM_INGEST_SOURCES + classify_ingest a používá ho OBOJE — tahle obrazovka i hlídač poplachů, aby si nemohly protiřečit.', none) }}
+  </div>
+  {% if skupina.exempt %}<p class="chart-note">🩺 <strong>Dočasně bez hlídání čerstvosti:</strong> {% for polozka in skupina.exempt %}<strong>{{ polozka.label }}</strong> — {{ polozka.reason }}{% if not loop.last %} · {% endif %}{% endfor %} ⛔ Řádek zdroje níž je pořád vidět i s časem posledního přítoku — ⭐ jen z něj ⛔ nejde poplach. Vyřazení se ruší smazáním klíče v <code class="metric-code">policy.INGEST_FRESHNESS_EXEMPT</code>.</p>{% endif %}
+  <div class="metric-table">
+    {% for item in flow %}
+      {% if item.state == 'not_configured' %}
+        {#- ⚪ Nikdo z aktivních účtů zdroj nemá. Věk dat je jen KONTEXT
+            (odpojený prsten nechal data v DB), ⛔ ne důvod k odznaku. -#}
+        {% if item.age_seconds is not none and item.age_seconds >= 172800 %}
+          {% set tok = '⚪ nikdo ho nepoužívá · poslední záznam před ' ~ ('%.0f'|format(item.age_seconds / 86400)) ~ ' dny' %}
+        {% elif item.age_seconds is not none %}
+          {% set tok = '⚪ nikdo ho nepoužívá · poslední záznam před ' ~ ('%.1f'|format(item.age_seconds / 3600)) ~ ' h' %}
+        {% else %}
+          {% set tok = '⚪ nikdo ho nepoužívá' %}
+        {% endif %}
+        {% set tok_state = none %}
+      {% elif item.state == 'not_instrumented' and item.configured %}
+        {#- ⚠️ Někdo zdroj MÁ (token/spárování), ale platformně nikdy nic
+            nedorazilo. Vidět ano, odznak ne: jestli je to porucha, rozhoduje
+            per-uživatelský watchdog (`wearables_sync`), ⛔ ne platformní maximum. -#}
+        {% set tok = '➖ nikdy nic nedodal — ⚠️ přitom ho někdo má připojený' %}{% set tok_state = none %}
+      {% elif item.key in skupina.backup_lost %}
+        {#- ⚠️⚠️ ZTRACENÁ ZÁLOHA CGM — ⛔ BEZ ODZNAKU (2026-09-09).
+
+            🪤 IRONIE, KTEROU TENHLE BLOK OPRAVUJE: o pár řádků výš (u souhrnu)
+            stojí černé na bílém, že „ztráta zálohy by barvila platformu,
+            přestože se kvůli ní schválně nebudí" — a přesně to se dělo.
+            Souhrn odznak nedostal, ⛔ ALE ŘÁDEK ZDROJE ANO. `dashboard.js`
+            sbírá stav platformy ze VŠECH `status-badge`, takže oranžové
+            `Zastaralo` u Libre rozsvítilo „⚠️ Platforma vyžaduje pozornost"
+            — kvůli záložnímu senzoru, který majitel ⛔ ani nemá.
+
+            ⭐ Ohlídat se to má JEDNÍM pravidlem, ⛔ ne dvěma polovinami:
+            když `classify_ingest` řekne „tohle je tichá poznámka" (zdroj je
+            v `cgm_backup_lost`, tedy glykémie prokazatelně teče odjinud),
+            ⛔ nesmí to barvit platformu ⇒ `tok_state = none`.
+
+            ⭐ Řádek ⛔ NEMIZÍ a text je pořád jasný — informace o ztracené
+            záloze se zachovává (pravidlo POZITIVNÍ DETEKCE). Mění se jen to,
+            že už netvrdí „něco je rozbité", protože ⛔ není.
+
+            ⚠️ Kdyby přestal téct i druhý CGM zdroj, `glucose_flowing` je
+            `False`, `cgm_backup_lost` je PRÁZDNÉ ⇒ tahle větev se nespustí,
+            řádek dostane odznak a poplach jde ven. ⭐ Přesně jak má. -#}
+        {#- ⚠️ ČAS SE FORMÁTUJE PŘESNĚ JAKO U OSTATNÍCH ŘÁDKŮ (min do 2 h, jinak
+            hodiny). 🪤 První verze tady přepnula na DNY — vypadalo to čitelněji,
+            ⛔ ale byla to změna, kterou nikdo nechtěl, a shodila stávající test
+            `test_cgm_jako_skupina_2026_09_07`, který na tom formátu stojí.
+            ⭐ Mění se JEN to, co se měnit má: odznak. -#}
+        {% if item.age_seconds is none %}
+          {% set tok = '⚠️ záloha mlčí — ⭐ glykémie teče (' ~ skupina.flowing_label ~ ')' %}
+        {% elif item.age_seconds < 7200 %}
+          {% set tok = '⚠️ záloha mlčí · naposledy před ' ~ ('%.0f'|format(item.age_seconds / 60)) ~ ' min — ⭐ glykémie teče (' ~ skupina.flowing_label ~ ')' %}
+        {% else %}
+          {% set tok = '⚠️ záloha mlčí · naposledy před ' ~ ('%.1f'|format(item.age_seconds / 3600)) ~ ' h — ⭐ glykémie teče (' ~ skupina.flowing_label ~ ')' %}
+        {% endif %}
+        {% set tok_state = none %}
+      {% elif item.state == 'not_instrumented' %}
+        {% set tok = '➖ tenhle zdroj sem nikdy nic nedodal' %}{% set tok_state = none %}
+      {% elif item.age_seconds is none %}
+        {% set tok = '❔ sonda tohohle zdroje selhala — nevíme' %}{% set tok_state = item.state or 'unknown' %}
+      {% elif item.age_seconds < 7200 %}
+        {% set tok = 'naposledy před ' ~ ('%.0f'|format(item.age_seconds / 60)) ~ ' min' %}{% set tok_state = item.state %}
+      {% else %}
+        {% set tok = 'naposledy před ' ~ ('%.1f'|format(item.age_seconds / 3600)) ~ ' h' %}{% set tok_state = item.state %}
+      {% endif %}
+      {{ metric_row('🚰 ' ~ source_labels.get(item.key, item.key), 'system.ingest[' ~ item.key ~ ']', tok, 'Kdy naposledy dorazil do databáze záznam z tohoto zdroje (maximum přes celou platformu). Poslední záznam: ' ~ (item.last_ingest_at or 'žádný') ~ '. Druh: ' ~ (item.kind or '?') ~ ' (realtime = minuty, daily = hodiny). ⛔ Nic to neříká o konkrétním pacientovi ani o naměřených hodnotách.' ~ (' ⌚ U Garminu je stav NEJHORŠÍ ze známých metrik (per metrika níž), ⛔ ne z nejnovějšího řádku.' if item.key == 'garmin' else ''), tok_state) }}
+      {#- ⌚ 2026-09-23 (`GB-CIQ-FRESH`): u Garminu je stav řádku NEJHORŠÍ ze
+          známých metrik, ⛔ ne z nejnovějšího řádku (ten byl vždy z KROKŮ,
+          razítko `now`, takže mrtvý tep dohled nepoznal). Řádkový čas
+          „naposledy před" zůstává „kdy naposledy COKOLI přiteklo" — proto se
+          hned pod ním vypíše, KTERÁ metrika ho drží zeleně a která ⏳ NECHODÍ.
+          ❔ `unknown_metric` = nikdo zatím neposlal: ⛔ ne ✅, ⛔ ne 🔴. -#}
+      {% if item.key == 'garmin' and item.state not in ('not_configured', 'unknown') %}{% set gm = garmin_metric_summary(item) %}
+        {% if gm.present %}
+        <p class="chart-note garmin-metrics" data-code="system.ingest[garmin].metrics">⌚ per metrika:
+          {% for r in gm.rows %}<span class="garmin-metric state-{{ r.state }}" title="{{ r.short }}">{{ r.icon }} {{ r.label }}{% if r.age_seconds is not none %}{% if r.age_seconds < 7200 %} před {{ '%.0f'|format(r.age_seconds / 60) }} min{% else %} před {{ '%.1f'|format(r.age_seconds / 3600) }} h{% endif %}{% else %} — {{ r.short }}{% endif %}</span>{% if not loop.last %} · {% endif %}{% endfor %}
+          {% if gm.stale %}<br>⏳ <strong>NECHODÍ: {{ gm.stale_label }}</strong> — řádek výš je kvůli tomu ⏳, i když jiné metriky tečou.{% endif %}
+          {% if gm.unknown %}<br>❔ nikdo zatím neposlal: {{ gm.unknown_label }} — ⛔ nevíme (do stavu řádku nevstupuje).{% endif %}
+        </p>
+        {% else %}
+        <p class="chart-note">❔ Backend neposlal čerstvost per metrika (starší backend) — řádek výš měří jen „cokoli přiteklo“ a ⚠️ kroky v něm umějí schovat mrtvý tep.</p>
+        {% endif %}
+      {% endif %}
+      {#- ⌚ 2026-09-24 (`GB-CIQ-REJECTED`): co server z hodinek ODMÍTL. Dřív
+          tiše zahodil a nikdo se to nedozvěděl. Tři stavy: ✅ nic / 🔴 odmítá
+          (a CO) / ❔ od startu backendu žádná dávka = nevíme. ⛔ Jen informace
+          na obrazovce — ⛔ nebarví řádek, ⛔ nepípá (alerting to nečte). -#}
+      {% if item.key == 'garmin' and item.state != 'not_configured' %}{% set gr = garmin_reject_summary(item) %}
+        <p class="chart-note garmin-rejected state-{{ gr.state }}" data-code="system.ingest[garmin].rejected" title="{{ gr.help }}">⌚ odmítnuto serverem: {{ gr.icon }} <strong>{{ gr.short }}</strong>
+          {%- if gr.present %} — od startu backendu {{ gr.batches }} dávek{% if gr.since %} (od {{ gr.since }}){% endif %}
+            {%- if gr.state == 'rejecting' %}, zahozeno <strong>{{ gr.total }}</strong> vzorků:
+              {% for r in gr.reasons %}{{ r.label }} {{ r.count }}×{% if not loop.last %} · {% endif %}{% endfor %}
+              {%- if gr.unknown_metrics %}<br>🔴 <strong>metriky, které server nezná: {{ gr.unknown_label }}</strong> — hodinky je posílají, server je zahazuje. Buď nasadit novější backend, nebo je přidat do `BATCH_METRICS`.{% endif %}
+              {%- if gr.last_rejected_at %}<br>naposledy zahozeno {{ gr.last_rejected_at }}{% endif %}
+            {%- endif %}
+          {%- else %} — starší backend pole `rejected` neposlal (nebo počítadlo selhalo) ⇒ ⛔ o odmítání netvrdíme nic.{% endif %}
+        </p>
+      {% endif %}
+    {% endfor %}
+  </div>
+  {% else %}{{ empty_state('unknown', 'Sonda toku zdrojů nic neposlala', 'Backend v odpovědi /system neposlal pole `ingest`. ⛔ Prázdno tu není nula ani OK — je to „nevíme“.', 'system.ingest') }}{% endif %}
+</section>
+{% set health=sources.ingest_health %}{% set health_data=health.data or {} %}
+{#
+  ⭐ 2026-09-07 — „připojeno None · čerstvých  % · medián None s".
+
+  ⛔ Tahle karta byla od prvního dne nečitelná: backend při < 5 připojených
+  účtech vrací suppression PER ZDROJ (`state=suppressed`, `connected_users`
+  = None a žádné další klíče), ⛔ ale obálku posílal se `state=ok`. Šablona
+  hledala suppression jen na OBÁLCE ⇒ spadla do „ok" větve a poskládala
+  řetězec z chybějících klíčů. ⛔ Karta tedy neřekla „nemůžu to ukázat" —
+  řekla nesmysl, který se čte jako „data jsou, jen divná".
+
+  ⭐ Opraveno na OBOU stranách (ať to nespadne zpátky, až se kontrakt hne):
+    * backend (`get_ingest_health`) vrací obálku `suppressed` + `data.reason`,
+      když jsou pod prahem VŠECHNY zdroje,
+    * šablona umí per-zdrojový `suppressed` i `unknown` (smíšený stav: část
+      zdrojů nad prahem, část pod ním).
+  🪤 A `tests/conftest.py` dostal tvar, který backend SKUTEČNĚ posílá —
+  původní mock modeloval kontrakt, který neexistoval, a proto ta lež zeleně
+  prošla všemi testy.
+
+  ⭐⭐ 2026-09-18 — PRÁH SUNDÁN, MÍSTO NĚJ ANONYMIZACE (rozhodnutí majitele).
+  Tahle karta je přesně ten důvod: byla v provozu CELÁ `suppressed`, takže
+  1.–4. 9. 2026 neměly tři dny bez Oury kudy vyjít ven.
+  ⛔ Větev `suppressed` se tu ⛔ NERUŠÍ (starší backend / návrat prahu jedním
+  řádkem `AGGREGATE_K_SUPPRESSION`), ⭐ ale v provozu už do ní nic nespadne.
+  ⚠️ Nově musí řádek umět i ⚪ `not_configured` („nikdo ho nemá") — bez toho
+  by se z bývalého 🔒 stalo trvalé ❔ a zežloutla by kvůli tomu platforma.
+  ⚠️ A popisek musí říct pravdu: `připojeno 1` ⛔ není „agregát napříč
+  uživateli", je to hodnota JEDNOHO člověka. Říká to `item.anonymization`.
+#}
+<section class="panel"><div class="section-title"><div><p class="eyebrow">Agregované zdraví platformy · anonymizované</p><h2>📡 Čerstvost ingestů</h2></div></div>
+{% if health.state == 'suppressed' or health_data.reason == 'cohort_below_k' %}{{ empty_state('suppressed', 'Neukazujeme to — připojených účtů je míň než ' ~ (health_data.k_threshold or 5), '🪤 Tenhle stav posílá jen backend se zapnutou k-suppression (`AGGREGATE_K_SUPPRESSION`). ⭐ Od 2026-09-18 je vypnutá, takže tohle by se na obrazovce objevit nemělo — když to vidíte, běží starší backend nebo se práh vrátil.', 'system/ingest-health · cohort_below_k') }}
+{% elif health.state == 'ok' and health_data.sources %}
+{#-
+  ⭐⭐ 2026-09-18 — TÝŽ VERDIKT JAKO U „🚰 Tok dat ze zdrojů" VÝŠ.
+
+  🪤🪤 CO SE STALO: pravidlo „jeden CGM mlčí, ⛔ ale glykémie teče odjinud ⇒
+  ⚠️ tichá poznámka bez odznaku" se 9. 9. 2026 naučila **první** tabulka
+  (nález D-03). Tahle druhá ho ⛔ nedostala — protože byla v provozu CELÁ
+  `suppressed` a ⛔ nebylo ji vidět. Po sundání prahu (18. 9.) se objevila
+  a začala kvůli Libre barvit platformu **natrvalo oranžově**, přestože
+  Dexcom tekl před 6 minutami a poplach ⛔ správně nešel ven.
+
+  ⭐ PŘESNĚ NAŠE VLASTNÍ PRAVIDLO: *„Dva seznamy téhož se vždycky rozejdou."*
+  Jeden se pravidlo naučil, druhý byl v tu chvíli neviditelný — takže se
+  neučil nic. ⇒ Verdikt se proto ⛔ NEOPISUJE: volá se **táž**
+  `ingest_group_summary` nad **týmž** `flow` jako výš, aby si obě tabulky
+  ⛔ nemohly protiřečit.
+
+  ⚠️ `skupina` z první sekce je ⛔ mimo dosah (je uvnitř jejího `if`) ⇒
+  počítá se znovu. Je to ⭐ táž funkce a ⛔ týž vstup, tedy ⛔ ne druhé pravidlo.
+
+  ⛔⛔ POJISTKA DRŽÍ: kdyby přestal téct i druhý CGM zdroj, `glucose_flowing`
+  je `False`, `backup_lost` je PRÁZDNÉ ⇒ tahle větev se ⛔ nespustí, řádek
+  dostane odznak a poplach jde ven. ⭐ Umlčet to ⛔ NEJDE ničím, co udělá
+  uživatel — rozhoduje **fakt** (teče jiný CGM), ⛔ ne něčí vůle.
+  📌 Proto se sem ⛔ NEZAVÁDÍ „záměr" (`intent`): CGM v registru záměrů
+  schválně ⛔ není a jeho puštění dovnitř by otevřelo cestu, jak vůlí
+  uživatele umlčet poplach „NEPŘITÉKÁ GLYKÉMIE".
+  🔒 Hlídá `tests/test_druha_tabulka_nebarvi_ztracenou_zalohu_2026_09_18.py`.
+-#}
+{% set skupina_ing = ingest_group_summary(flow) %}
+<div class="metric-table">{% for item in health_data.sources %}
+  {% set sam = item.anonymization and item.anonymization.single_subject %}
+  {% if item.state == 'suppressed' %}
+    {% set hodnota = '🔒 neukazujeme — připojených účtů je míň než ' ~ (health_data.k_threshold or item.k_threshold or 5) %}
+    {% set napoveda = '🪤 Zbytek po k≥5. ⭐ Od 2026-09-18 je práh sundaný a nahradila ho anonymizace; tenhle řádek posílá jen starší backend nebo backend s vrácenou suppression.' %}
+    {% set radek_state = item.pipeline_state or item.state %}
+  {% elif item.state == 'not_configured' %}
+    {#- ⚪ Registr řekl „tenhle zdroj NIKDO nemá". ⛔ Není to porucha ani
+        nejistota — je to volba uživatelů ⇒ ⛔ BEZ ODZNAKU, aby to nebarvilo
+        platformu (týž postup jako u „🚰 Tok dat ze zdrojů“ výš, nález D-03). -#}
+    {% set hodnota = '⚪ nikdo ho nemá připojený' %}
+    {% set napoveda = '⛔ Ne porucha a ⛔ ne nula: podle registru tokenů/spárování tenhle zdroj dnes nemá připojený žádný aktivní účet. Kdyby ho někdo připojil, řádek se rozsvítí sám.' %}
+    {% set radek_state = none %}
+  {% elif item.source_key in skupina_ing.backup_lost %}
+    {#- ⚠️⚠️ ZTRACENÁ ZÁLOHA CGM — ⛔ BEZ ODZNAKU (viz blok nad smyčkou).
+        ⭐ Verdikt je TÝŽ, který má první tabulka; ⛔ neopisuje se, počítá
+        se `ingest_group_summary` nad týmž `flow`. -#}
+    {% set hodnota = '⚪ vyměněný senzor — ⭐ glykémie teče (' ~ skupina_ing.flowing_label ~ ')' %}
+    {% set napoveda = '⛔ Ne porucha: tenhle CGM zdroj sice mlčí, ⭐ ale glykémii známe z jiného — pacient senzor vyměnil, ⛔ nepřišel o měření. ⚠️ Kdyby přestaly téct OBA, tahle věta zmizí, řádek dostane odznak a poplach „NEPŘITÉKÁ GLYKÉMIE“ jde ven. ⭐ Rozhoduje FAKT (druhý zdroj teče), ⛔ ne něčí volba — umlčet to nejde ničím, co uživatel nastaví.' %}
+    {% set radek_state = none %}
+  {% elif item.state == 'unknown' %}
+    {% set hodnota = '❔ sonda tohohle zdroje selhala — nevíme' %}
+    {% set napoveda = '⛔ Dotaz na tenhle zdroj se nepovedl. Dohled radši přizná „nevím“, než aby ukázal falešnou nulu nebo OK.' %}
+    {% set radek_state = item.pipeline_state or item.state %}
+  {% elif sam %}
+    {#- ⚠️ JEDEN PŘIPOJENÝ ÚČET: „medián napříč uživateli“ je jeho vlastní
+        číslo. Popisek to musí říct, jinak dohled lže o tom, co ukazuje. -#}
+    {% set hodnota = 'připojen 1 účet · ' ~ ('čerstvá data' if item.fresh_users else 'bez čerstvých dat') ~ ' · stáří ' ~ item.median_staleness_seconds ~ ' s' %}
+    {% set napoveda = '⚠️ Připojený účet je JEDEN, takže „agregát“ je ve skutečnosti hodnota jednoho člověka — ⛔ ne statistika napříč uživateli. Práh čerstvosti: ' ~ item.fresh_threshold_seconds ~ ' s. ⚠️ pipeline_state = „ok“ znamená „teče to aspoň od někoho“, ⛔ ne „funguje to všem“.' %}
+    {% set radek_state = item.pipeline_state or item.state %}
+  {% else %}
+    {% set hodnota = 'připojeno ' ~ item.connected_users ~ ' · čerstvých ' ~ item.fresh_pct ~ ' % · medián ' ~ item.median_staleness_seconds ~ ' s' %}
+    {% set napoveda = 'Agregát napříč uživateli (' ~ item.connected_users ~ ' připojených). Práh čerstvosti: ' ~ item.fresh_threshold_seconds ~ ' s; p90 stáří: ' ~ item.p90_staleness_seconds ~ ' s. ⚠️ pipeline_state = „ok“ znamená „teče to aspoň od někoho“, ⛔ ne „funguje to všem“.' %}
+    {% set radek_state = item.pipeline_state or item.state %}
+  {% endif %}
+  {{ metric_row('📡 ' ~ source_labels.get(item.source_key,item.source_key),'sources[' ~ item.source_key ~ ']',hodnota,napoveda,radek_state) }}
+{% endfor %}</div>
+{% else %}{{ unavailable(health) }}{% endif %}</section>
+{% set alerting=sources.alerting or {} %}<section class="panel" aria-label="Hlídač alertů">
+  <div class="section-title"><div><p class="eyebrow">Notifikace</p><h2>🔔 Hlídač alertů</h2></div></div>
+  <p>Nastavená pojistka a rozbitá/nedoletlá pojistka musí jít od sebe rozeznat — obě jinak vypadají navenek stejně jako ticho.</p>
+  <div class="metric-table">
+    {{ metric_row('🏠 Home Assistant (hlavní kanál)', 'alerting.status', {'armed':'zapnuto a funguje','off':'vypnuto vědomě','misconfigured':'zapnuto, ale NEFUNGUJE'}.get(alerting.status, alerting.status), 'Hlídač, který posílá poplachy do Home Assistantu. misconfigured = ALERTING_ENABLED je zapnuté, ale hlídač se nepostavil (chybí/špatný secret ha-webhook-url) — nechodí NIC.', alerting.status) }}
+    {{ metric_row('📡 Sekundární kanál (mimo tenhle server)', 'alerting.secondary_channel', 'vidí to tenhle kontejner' if alerting.secondary_channel_configured else 'nevidí to tenhle kontejner', 'Druhá, nezávislá cesta ven (ntfy/Pushover/bot) pro případ, že tenhle stroj i Home Assistant umřou najednou. Volitelné — „nevidí" samo o sobě není porucha.', 'configured' if alerting.secondary_channel_configured else 'not_configured') }}
+    {{ metric_row('🐕 Pojistka mrtvého muže (healthchecks.io)', 'alerting.deadman_ping', 'vidí to tenhle kontejner' if alerting.deadman_ping_configured else 'nevidí to tenhle kontejner', 'Vnější hlídka, které dohled po každém úspěšném cyklu pípne — hlídá i výpadek celého stroje. Pokud jste secret podle návodu na hostu založili a tady pořád vidíte „nevidí to tenhle kontejner", nedostal se dovnitř restartem/mountem — zkontrolujte deploy/redeploy.sh a spusťte ho znovu.', 'configured' if alerting.deadman_ping_configured else 'not_configured') }}
+  </div>
+</section>
+{#
+  ⭐ 2026-09-02 — DRUHÁ KOPIE ZÁLOH NA NAS.
+
+  `scripts/backup-to-nas.sh` (cron 4:20) píše `data/nas_copy_status.json` AŽ PO
+  prokázaném úspěchu — a ⛔ do dneška ten soubor nikdo nečetl. „Kopie na NAS
+  přestala chodit" byla tedy porucha bez pozorovatele.
+
+  ⭐ TŘI STAVY, ⛔ NE DVA (`app/backup_status.py`):
+     ✅ status je čerstvý = kopie prokazatelně doběhla a byla ověřená
+     ⛔ status hlásí NULOVOU velikost = prokázaná porucha
+     ❔ status tu není / nejde přečíst / **je starý** = NEVÍME
+
+  ⚠️⚠️ 2026-09-10 — „STARÝ STATUS" SE PŘESUNUL ZE ⛔ DO ❔. Do té chvíle
+  z něj byla červená karta a notifikace „KOPIE ZÁLOH NA NAS NEPROBĚHLA" —
+  ⛔ a ta 10. 9. dvakrát dorazila nad kopiemi, které proběhly KAŽDOU NOC.
+  Skript je při zápisu potvrzenky **fail-open**: když do ní nemůže zapsat
+  (deploy jí přepsal vlastníka), ⭐ kopíruje dál a jen si postěžuje do logu.
+  ⇒ ⭐ „Nemám důkaz" ⛔ NENÍ „neproběhlo to". ⛔ Poplach ⛔ NEZMLKL — pořád jde
+  ven, ⭐ jen říká „NEVÍME" a posílá do `/var/log/glucobite-nas-copy.log`.
+  📌 ⭐ Varování nad stavem, který je v pořádku, ⛔ není neškodné: je to
+  **trénink ignorovat varování** — a příště se odklikne i to opravdové.
+  ⚠️ Ten třetí je tu kvůli konkrétní zkušenosti: `alert-deadman-ping-url` byl
+  na hostu založený, ale nemountoval se do kontejneru — a vypadalo to úplně
+  stejně jako „nenastaveno". Proto se u ❔ ukazuje i CESTA, kde to dohled
+  hledal uvnitř kontejneru.
+
+  ⛔ Stav nese JEDEN odznak na blok (kopie / hlavní záloha), ⛔ ne každý řádek:
+  `dashboard.js` počítá stav platformy z každého `status-badge`, takže šest
+  odznaků na jedné kartě = jedna porucha nahlášená šestkrát.
+
+  ⚠️ 2026-09-03 → 4. 9. 2026: karta uměla i variantu „pull" (NAS si zálohy
+  sám odveze přes SSH, `nas_pull_status.json`). ⛔ Ta byla 3. 9. **zamítnuta**
+  a ⛔ nikdy neběžela ⇒ ta větev se ⛔ nikdy nevykreslila a v 1.9.2 se
+  odstranila. ⭐ Druhá kopie vzniká **pushem** (`nas_copy_status.json`).
+  ⛔ Kdyby se směr někdy přece jen otáčel, ⛔ NEDĚLEJ to přepnutím téhle karty:
+  po vypnutí pushe by zamrzlý starý status svítil červeně nad funkčním
+  systémem — a poplach, který lže, je horší než žádný.
+#}
+{% set backup_files = sources.backup or {} %}{% set nas = backup_files.backup_nas or {} %}{% set main_backup = backup_files.backup or {} %}
+{#- 🔒 RUN9d (10. 11. 2026, nález RUN9c u DOH-06): karta NAS popisuje
+    instalaci majitele (NAS, cron 4:20, cesta na serveru, odkazy do interní
+    příručky). ⛔ Na veřejné instalaci by svítila ❔ nad něčím, co tam vůbec
+    není, a ukazovala interní cestu ⇒ jen s `DASHBOARD_NAS_COPY_CARD=true`
+    (produkce majitele, `deploy/redeploy.sh`). Bez něj zůstane obecná karta
+    „Denní záloha“ jen s hlavní zálohou. ⛔ Logika záloh, potvrzenky ani
+    poplachy se nemění — jen zobrazení. -#}
+{% set nas_karta = nas_copy_card %}
+<section class="panel" aria-label="{{ 'Kopie záloh na NAS' if nas_karta else 'Denní záloha' }}">
+  {% if not nas_karta %}
+  <div class="section-title">
+    <div><p class="eyebrow">Zálohy</p><h2>💾 Denní záloha</h2></div>
+    {{ help_bubble('Denní záloha', 'Stav poslední denní zálohy databáze na tomto serveru. Potvrzenka se zapisuje až po doběhnutí zálohy, takže „je čerstvá“ znamená „doběhlo to celé“. Druhou kopii mimo server (jiný disk, NAS) si zařiďte podle návodu k zálohám — tahle karta ji nehlídá.') }}
+  </div>
+  <p>⭐ Čerstvá záloha znamená, že <strong>doběhla</strong>. ⛔ <strong>Neznamená to, že z ní jde databázi obnovit</strong> — to prokáže jedině zkušební obnova podle návodu k zálohám.</p>
+  {% else %}
+  <div class="section-title">
+    <div><p class="eyebrow">Zálohy · druhá kopie</p><h2>💾 Kopie záloh na NAS</h2></div>
+    {{ help_bubble('Kopie záloh na NAS', 'Druhá denní kopie záloh na NAS. Dnes vzniká JEDINÝM způsobem: „push“ = server ji tam tlačí (scripts/backup-to-nas.sh, cron 4:20). Karta měří DŮKAZ, že kopie vznikla — status se zapisuje až po ověření (gzip -t na cíli), takže „je čerstvý“ znamená „doběhlo to celé“. Práh zastarání je 52 h: přežije jedno vynechání (cyklus 24 h + jedno vynechání = 48 h + 4 h rezerva), ale druhé už ohlásí — dávno před třemi dny ticha. ⛔ POZOR: čerstvá kopie NEZNAMENÁ ochranu proti ransomwaru — mount je rw a složky na NASu jsou 777, takže kdo ovládne server nebo PC, dosáhne i na kopii. Řešení té hrozby je nezměnitelný adresář na NASu (docs/prirucka/54-ARCHITEKTURA-ZALOH.md), ⛔ ne tahle karta. Varianta „pull“ (NAS si data sám odveze přes SSH) byla 3. 9. 2026 ZAMÍTNUTA a nikdy neběžela — kód pro ni z dohledu 4. 9. 2026 zmizel (verze 1.9.2).') }}
+  </div>
+  <p>⭐ Čerstvý status znamená, že kopie <strong>doběhla</strong> a byla <strong>ověřená</strong>. ⛔ <strong>Neznamená to, že z ní jde databázi obnovit</strong> — to prokáže jedině obnovovací zkouška ze souboru staženého z NASu (<code class="metric-code">docs/prirucka/30-SERVER-A-DOHLED.md</code> §6.3).</p>
+  <div class="metric-table">
+    {# ⭐ Prostý ÚDAJ, ⛔ ne rozcestník: druhá kopie vzniká jediným způsobem.
+       Řádek tu zůstává proto, že je to JEDINÉ místo, kde je vidět, ČÍM ta
+       kopie vzniká — bez něj by se z karty nedalo poznat, na který skript
+       a který cron se při poruše dívat. Pomlčka (mechanism = None) znamená
+       „potvrzenku neznáme", ⛔ ne „kopie vzniká jinak". #}
+    {% set smer = '⬆️ server tlačí na NAS (nas_copy_status.json)' if nas.mechanism == 'push' else none %}
+    {{ metric_row('🔁 Jak druhá kopie vzniká', 'backup_nas.mechanism', smer, '⭐ Server tlačí kopii na NAS (scripts/backup-to-nas.sh, cron 4:20) — je to JEDINÝ způsob, jak dnes druhá kopie vzniká, a tenhle řádek je jediné místo, kde je to na dohledu vidět. Karta měří DŮKAZ, že kopie vznikla, ⛔ ne to, že se spustil skript. ⛔ Pomlčka = potvrzenku neznáme, tedy o druhé kopii nevíme vůbec nic (⛔ ne „vzniká jinak“). ⚠️ Opačný směr („pull“, NAS si data sám odveze přes SSH) byl 3. 9. 2026 zamítnut a nikdy neběžel; podpora pro něj se z dohledu 4. 9. odstranila.', none) }}
+    {% set kopie_hodnota = local_time(nas.finished_at) if nas.finished_at else 'status se k dohledu nedostal' %}
+    {{ metric_row('💾 Poslední doběhlá kopie', 'backup_nas.finished_at', kopie_hodnota, 'Kdy naposledy druhá kopie prokazatelně doběhla. Píše se až po ověření — ⛔ „skript se spustil“ sem nestačí. Když je stav ⛔, poslední úspěch tu pořád svítí: je to nejdůležitější údaj při rozhodování, jak moc hoří.', nas.state or 'unknown') }}
+    {% if nas.age_hours is not none %}{% set stari = '%.1f'|format(nas.age_hours) ~ ' h (práh ' ~ ('%g'|format(nas.stale_after_hours)) ~ ' h)' %}{% else %}{% set stari = none %}{% endif %}
+    {{ metric_row('⏳ Stáří statusu', 'backup_nas.age_hours', stari, 'Kolik hodin uplynulo od poslední doběhlé kopie. Nad prahem jde poplach do Home Assistantu (jedna zpráva při změně stavu, pak připomínka — ⛔ ne každou hodinu).', none) }}
+    {% if nas.mechanism == 'push' %}
+    {# ── Podrobnosti z potvrzenky, kterou píše `backup-to-nas.sh` ─────────
+         ⛔ Když potvrzenku NEZNÁME, tenhle blok se ⛔ nevykreslí vůbec: samé
+         pomlčky by se četly jako ZMĚŘENÁ nepřítomnost („kopie je nulová"),
+         ⛔ ne jako „o téhle věci nic nevíme". #}
+    {# ⭐ V5-Z2 (V5-D K předání): potvrzenka bez `uploads_bytes` /
+         `model_registry_bytes` (starší skript, ruční zápis) dřív shodila celou
+         stránku na `filesizeformat(None)`. Chybějící údaj = „neznámo“
+         (DK11), ⛔ ne 0 B — nula u model-registry je legitimní hodnota. #}
+    {% macro velikost(b) %}{% if b is not none %}{{ b|filesizeformat }}{% else %}neznámo{% endif %}{% endmacro %}
+    {% if nas.db_bytes is not none %}{% set velikosti = 'DB ' ~ velikost(nas.db_bytes) ~ ' · uploady ' ~ velikost(nas.uploads_bytes) ~ ' · model-registry ' ~ velikost(nas.model_registry_bytes) %}{% else %}{% set velikosti = none %}{% endif %}
+    {{ metric_row('📦 Velikost poslední kopie', 'nas_copy_status.db_bytes', velikosti, 'Velikosti ověřené NA NASu, ne na serveru. Nula u DB nebo uploadů = ⛔ porucha (prázdná záloha vypadá jako splněná povinnost). Nula u model-registry je ⭐ legitimní — ta záloha vzniká jen když běží Model A shadow.', none) }}
+    {% if nas.source_age_hours is not none %}{% set zdroj = nas.source_age_hours ~ ' h' %}{% else %}{% set zdroj = none %}{% endif %}
+    {{ metric_row('⏱️ Stáří hlavní zálohy při kopírování', 'nas_copy_status.source_age_hours', zdroj, '⭐ Jak stará byla záloha, kterou skript kopíroval. Normálně ~1 h (záloha 3:00, kopie 4:20). Vyšší číslo = hlavní záloha se protahuje, i když kopie proběhla. Nad limitem (výchozí 6 h, přenastavitelný přes NAS_COPY_MAX_SRC_AGE_HOURS v nas-copy.conf) skript ZÁMĚRNĚ nezkopíruje nic a status vůbec nezapíše — ⛔ aby se včerejší dump netvářil jako čerstvá offsite kopie.', none) }}
+    {% if nas.dest %}{% set cil = nas.dest ~ ' (' ~ (nas.fstype or 'typ neznámý') ~ ')' %}{% else %}{% set cil = none %}{% endif %}
+    {{ metric_row('📁 Kam se kopírovalo', 'nas_copy_status.dest', cil, 'Adresář na NASu a typ souborového systému, který skript naměřil PŘED kopií. Musí to být nfs/nfs4 — „autofs“ znamená, že NFS spojení neexistuje a kopie by tiše skončila na lokálním disku serveru. Skript v takovém případě nekopíruje vůbec.', none) }}
+    {% if nas.copied is not none %}{% set pocty = 'zkopírováno ' ~ nas.copied ~ ' · přeskočeno ' ~ nas.skipped %}{% else %}{% set pocty = none %}{% endif %}
+    {{ metric_row('🔄 Soubory v posledním běhu', 'nas_copy_status.copied', pocty, '⭐ „Zkopírováno 0, přeskočeno 3“ NENÍ chyba: kopie je idempotentní a soubor, který už je na NASu celý (velikost + gzip -t sedí), se znovu nepřenáší. Hlídá se STAV („je to tam a je to čerstvé?“), ⛔ ne akce („kopírovalo se dneska?“).', none) }}
+    {% endif %}
+  </div>
+  <p class="chart-note">{{ nas.reason_label or 'Stav druhé kopie se nepodařilo vyhodnotit.' }}</p>
+  {# ⭐ 2026-09-10 — KDE SE HLEDÁ PRAVDA. Majitel toho dne strávil čas hledáním
+     poruchy, která byla vyvrácená na PRVNÍM ŘÁDKU logu. Potvrzenka je jen
+     ZÁZNAM o práci; ⛔ práce sama je v logu. #}
+  {% if nas.reason == 'stale' %}<p class="chart-note">🪤 <strong>Než začnete cokoli opravovat:</strong> na serveru se podívejte do <code class="metric-code">/var/log/glucobite-nas-copy.log</code> — <code class="metric-code">grep -E 'zkopírován|ověřen|CHYBA|status přeskočen' /var/log/glucobite-nas-copy.log | tail -30</code>. ⭐ Řádek „status přeskočen“ znamená, že <strong>kopie proběhla</strong> a jen se nedal přepsat záznam o ní (typicky práva k <code class="metric-code">data/nas_copy_status.json</code> po deployi) — ⛔ tedy ⛔ <strong>není to porucha záloh</strong>. ⚠️ Teprve když v logu kopie chybí, hledejte NFS mount, místo na NASu a cron 4:20.</p>{% endif %}
+  {# ⛔ Rada s mountem patří JEN k „potvrzenka tu vůbec není". U zestárlé
+     potvrzenky (která se přečetla!) by poslala člověka úplně jinam. #}
+  {% if nas.state == 'unknown' and nas.reason != 'stale' %}<p class="chart-note">⚠️ Dohled hledá potvrzenku uvnitř svého kontejneru na cestě <code class="metric-code">{{ nas.push_path or '—' }}</code>. Na serveru leží v <code class="metric-code">{{ server_ops.data_dir }}/</code>. ⭐ Když soubor na serveru <strong>vidíte</strong>, ale tady je ❔, <strong>nedoletěl mountem</strong> — spusťte znovu <code class="metric-code">admin-dashboard/deploy/redeploy.sh</code>. Ověření krok za krokem: <code class="metric-code">docs/prirucka/30-SERVER-A-DOHLED.md</code> §6.2.</p>{% endif %}
+  {% endif %}
+  <div class="metric-table">
+    {% set hlavni_hodnota = local_time(main_backup.finished_at) if main_backup.finished_at else 'status se k dohledu nedostal' %}
+    {% if not nas_karta %}
+    {{ metric_row('🗄️ Hlavní záloha', 'backup_status.finished_at', hlavni_hodnota, 'Kdy naposledy denní záloha databáze na tomto serveru doběhla. Práh 36 h, tedy jeden cyklus + 12 h rezerva; ⛔ netoleruje ani jedno vynechání.', main_backup.state or 'unknown') }}
+    {% else %}
+    {{ metric_row('🗄️ Hlavní záloha (zdroj té kopie)','backup_status.finished_at', hlavni_hodnota, 'Denní záloha na serveru (scripts/backup.sh, cron 3:00) — ⭐ to, co se na NAS teprve kopíruje. Práh 36 h, tedy jeden cyklus + 12 h rezerva; ⛔ netoleruje ani jedno vynechání, protože hlavní záloha je jediná kopie dat. Je tady schválně vedle kopie: když zestárne obojí, rozbila se ZÁLOHA, ne kopírování.', main_backup.state or 'unknown') }}
+    {% endif %}
+  </div>
+  <p class="chart-note">{{ main_backup.reason_label or 'Stav hlavní zálohy se nepodařilo vyhodnotit.' }}</p>
+</section>
+{#
+  ⭐ 2026-09-02 — ZÁLOHA CELÉHO SERVERU (třetí karta).
+
+  ⛔⛔ PROČ VZNIKLA: v rootově cronu běžel `/opt/scripts/backup_all.sh`
+  (⛔ mimo git, takže o něm nikdo nevěděl a nikdo ho nerevidoval) a **padal
+  každou noc**: `set -euo pipefail` + `tar`, který na živě zapisovaném souboru
+  vrací **exit 1** — což je ⭐ VAROVÁNÍ, ⛔ ne chyba. `set -e` to nerozlišil
+  a skript umřel dřív, než stihl zabalit `/opt/docker` a docker volumes.
+  ⛔ A jediný hlásič (`trap … ERR` → `mail`, celé za `|| true`) byl rozbitý
+  taky — takže **selhání hlásiče nic neohlásilo**. Běželo to takhle měsíce.
+
+  ⭐ Nástupce: `scripts/server/backup-server.sh` (v gitu!). Tahle karta je jeho
+  jediný hlásič — ⛔ žádný mail, stejná cesta jako u ostatních záloh.
+
+  ⭐ TŘI STAVY, ⛔ NE DVA — a jeden navíc, který ostatní karty nemají:
+     ⛔ „proběhlo, ale NENÍ TO ZAŠIFROVANÉ" je tu ČERVENÁ, ⛔ ne zelená.
+     `/opt/docker` obsahuje `glucobite/.env` (šifrovací klíče) i zdravotní data
+     cizí osoby a NAS je `777` bez autentizace.
+
+  ⛔ JEDEN odznak na kartu (`dashboard.js` počítá stav platformy z každého
+  `status-badge`).
+#}
+{% set srv = backup_files.server_backup or {} %}
+<section class="panel" aria-label="Záloha celého serveru">
+  <div class="section-title">
+    <div><p class="eyebrow">Zálohy · celý stroj</p><h2>🖥️ Záloha celého serveru</h2></div>
+    {{ help_bubble('Záloha celého serveru', 'Zašifrovaná noční záloha /opt/docker (konfigurace všech kontejnerů) a docker volumes na NAS — scripts/server/backup-server.sh, cron 4:45. Je to to, z čeho by se stroj po smrti znovu postavil; data pacienta řeší dvě karty výš. Status soubor se zapisuje až po tom, co skript archiv prokazatelně ROZŠIFROVAL a rozbalil, takže „je čerstvý“ znamená „doběhlo to celé a jde to otevřít“. Práh 52 h: přežije jedno vynechání, druhé ohlásí.') }}
+  </div>
+  <p>⭐ Zálohuje se <strong>konfigurace stroje</strong> (<code class="metric-code">/opt/docker</code>) a <strong>docker volumes</strong> — tedy to, z čeho by se server po smrti znovu postavil. ⛔ <strong>Data pacienta to NEŘEŠÍ</strong>, ta jsou na dvou kartách výš; <code class="metric-code">glucobite/backups</code> je z archivu ZÁMĚRNĚ vyloučené, protože má vlastní ověřenou cestu na NAS. ⛔ A <strong>záloha PostgreSQL to není</strong>: volume se kopíruje za běhu databáze, takže je v lepším případě „crash-consistent“ — autoritativní je <code class="metric-code">pg_dump</code> z <code class="metric-code">scripts/backup.sh</code>.</p>
+  <div class="metric-table">
+    {% set srv_hodnota = local_time(srv.finished_at) if srv.finished_at else 'status se k dohledu nedostal' %}
+    {{ metric_row('🖥️ Poslední doběhlá záloha serveru', 'server_backup_status.finished_at', srv_hodnota, 'Kdy naposledy záloha celého serveru prokazatelně doběhla. Píše se až po tom, co skript archiv rozšifroval a rozbalil — ⛔ „skript se spustil“ ani „soubor vznikl“ sem nestačí. Předchůdce tohohle skriptu padal každou noc a nikdo se to nedozvěděl.', srv.state or 'unknown') }}
+    {% if srv.age_hours is not none %}{% set srv_stari = '%.1f'|format(srv.age_hours) ~ ' h (práh ' ~ ('%g'|format(srv.stale_after_hours)) ~ ' h)' %}{% else %}{% set srv_stari = none %}{% endif %}
+    {{ metric_row('⏳ Stáří statusu', 'server_backup_status.age_hours', srv_stari, 'Práh 52 h = cyklus 24 h + jedno tolerované vynechání (48 h) + 4 h rezerva na protažený běh (archiv se celý ověřuje rozšifrováním, což ZÁMĚRNĚ trvá). Jedna vynechaná noc tedy poplach nespustí, druhá ano.', none) }}
+    {% if srv.encrypted is not none %}{% set sifra = ('zašifrováno (' ~ (srv.cipher or 'gpg') ~ '), ověřeno rozšifrováním: ' ~ (srv.verified or '?')) if srv.encrypted else '⛔ NENÍ ZAŠIFROVÁNO' %}{% else %}{% set sifra = none %}{% endif %}
+    {{ metric_row('🔒 Šifrování a ověření', 'server_backup_status.encrypted', sifra, '⭐ Celý archiv se šifruje PROUDOVĚ (tar → gpg → soubor), takže nezašifrovaná kopie na disku nikdy nevznikne. „ověřeno: full“ = skript archiv po zašifrování celý rozšifroval a nechal tar vypsat obsah — dokazuje naráz, že heslo sedí, gpg integrita sedí, gzip CRC sedí a tar je čitelný. „quick“ ověří jen začátek. ⛔ Kdyby tu někdy stálo „NENÍ ZAŠIFROVÁNO“, je to červený stav a únik, ne provozní drobnost: na NASu (777, bez hesla) by čitelně ležely šifrovací klíče i zdravotní data.', none) }}
+    {% if srv.docker_root_bytes is not none %}{% set obsah = '/opt/docker ' ~ (srv.docker_root_bytes|filesizeformat) ~ ' · volumes ' ~ (srv.volumes_count if srv.volumes_count is not none else '?') ~ ' (' ~ (srv.volumes_bytes|filesizeformat) ~ ')' %}{% else %}{% set obsah = none %}{% endif %}
+    {{ metric_row('📦 Co je v poslední záloze', 'server_backup_status.docker_root_bytes', obsah, 'Velikosti ZAŠIFROVANÝCH archivů ověřené na NASu. Nula u /opt/docker = ⛔ porucha (prázdná záloha vypadá jako splněná povinnost). Když počet volumes najednou klesne, něco se přestalo zálohovat — proto je to tady číslem, ⛔ ne jen „ok“.', none) }}
+    {% if srv.tar_warnings is not none %}{% set varovani = srv.tar_warnings ~ '× „file changed as we read it“' %}{% else %}{% set varovani = none %}{% endif %}
+    {{ metric_row('⚠️ Varování tar (exit 1)', 'server_backup_status.tar_warnings', varovani, '⭐ TOHLE ČÍSLO JE JÁDRO CELÉ OPRAVY. GNU tar vrací 1, když se soubor během čtení změnil (živá SQLite Jellyfinu, běžící Postgres) — je to VAROVÁNÍ, ⛔ ne chyba (chyba je až 2). Do 2. 9. 2026 na tom `set -e` každou noc zabil celou zálohu. Teď je exit 1 neletální, ale ⛔ NEUMLČENÝ: nenulové číslo znamená, že vypsané soubory MOHOU být v archivu natržené. Nula je ideál; jednotky jsou u živého serveru normální; skok na stovky stojí za pohled do /var/log/backup-server.log.', none) }}
+    {% if srv.dest %}{% set srv_cil = srv.dest ~ ' (' ~ (srv.fstype or 'typ neznámý') ~ ')' %}{% else %}{% set srv_cil = none %}{% endif %}
+    {{ metric_row('📁 Kam se zálohovalo', 'server_backup_status.dest', srv_cil, 'Adresář na NASu a typ souborového systému naměřený PŘED zálohou. Musí to být nfs/nfs4 — „autofs“ znamená, že NFS spojení neexistuje a záloha by tiše skončila na lokálním disku serveru. Skript v takovém případě nezálohuje vůbec.', none) }}
+    {% if srv.retention_deleted is not none %}{% set retence = 'smazáno ' ~ srv.retention_deleted ~ ' starých adresářů · HA zkopírováno: ' ~ ('ano' if srv.ha_synced else 'ne') %}{% else %}{% set retence = none %}{% endif %}
+    {{ metric_row('🧹 Retence a Home Assistant', 'server_backup_status.retention_deleted', retence, '⭐ Retence běží AŽ PO prokázaném úspěchu a maže VÝHRADNĚ adresáře, které si skript sám označil. Původní verze mazala cokoli, co na NASu vypadá jako datum — a to i po nepovedené záloze. „HA zkopírováno: ne“ znamená, že adresář se zálohami Home Assistantu neexistoval; je to vidět, ⛔ ne zamlčené.', none) }}
+  </div>
+  <p class="chart-note">{{ srv.reason_label or 'Stav zálohy serveru se nepodařilo vyhodnotit.' }}</p>
+  {% if srv.excluded %}<p class="chart-note">⛔ Z archivu se ZÁMĚRNĚ vylučuje: <code class="metric-code">{{ srv.excluded }}</code> — regenerovatelná mediální keš Jellyfinu a zálohy GlucoBite, které mají vlastní cestu na NAS. ⚠️ <strong>Důsledek:</strong> tenhle archiv sám o sobě ⛔ NESTAČÍ k obnově GlucoBite — potřebujete k němu i adresář <code class="metric-code">glucobite/</code> na NASu (karta výš).</p>{% endif %}
+  {% if srv.state == 'unknown' %}<p class="chart-note">⚠️ Dohled hledá status uvnitř svého kontejneru na cestě <code class="metric-code">{{ srv.path or '—' }}</code> (na serveru je to <code class="metric-code">{{ server_ops.data_dir }}/server_backup_status.json</code>). ⭐ Když soubor na serveru <strong>vidíte</strong>, ale tady je ❔, <strong>nedoletěl mountem</strong> — spusťte znovu <code class="metric-code">admin-dashboard/deploy/redeploy.sh</code>. Když ho na serveru nevidíte vůbec, ⛔ záloha serveru zatím nikdy neproběhla: postup je v <code class="metric-code">docs/prirucka/30-SERVER-A-DOHLED.md</code> §6.6.</p>{% endif %}
+  <p class="chart-note">⛔ <strong>Čerstvý status ⛔ neznamená, že z toho jde postavit server.</strong> Znamená „archiv doběhl, jde rozšifrovat a rozbalit“. Že by z něj šel stroj obnovit, prokáže jedině zkouška — a ⭐ <strong>k rozšifrování je potřeba heslo, které MUSÍ být v escrow mimo tenhle stroj</strong> (<code class="metric-code">docs/prirucka/50-ZALOHA-KLICU.md</code>). ⛔ Záloha zašifrovaná heslem, které bylo jen na mrtvém stroji, je nepoužitelná.</p>
+</section>
+{#
+  🔐 2026-09-08 — TLS CERTIFIKÁT.
+
+  ⭐ PROČ TO JE VEDLE ZÁLOH A NE MEZI „VERZEMI“
+  Je to čtvrtá věc, která umí TIŠE přestat fungovat a projeví se až tím, že
+  hodinky mlčí. Garmin Connect Mobile odmítne server bez platného VEŘEJNÉHO
+  certifikátu ⇒ po expiraci hodinky ⛔ přestanou posílat data a appka v telefonu
+  taky. ⛔ Majitel si všimne, že něco nejde — ⛔ ale ne PROČ.
+
+  ⭐⭐ MĚŘÍ SE ZVENKU (`openssl s_client`), ⛔ NE ZE SOUBORU NA DISKU.
+  Certbot obnovu zvládá (doloženo: 22. 6. → 21. 8. → 21. 10. 2026, po 60 dnech).
+  Riziko není v obnově — riziko je, že nginx drží v paměti STARÝ certifikát,
+  i když je na disku nový. Čtení souboru by v takové chvíli ⛔ LHALO.
+
+  ⛔ JEDEN odznak na kartu (`dashboard.js` počítá stav platformy z každého
+  `status-badge`).
+#}
+{% set crt = backup_files.cert or {} %}
+<section class="panel" aria-label="TLS certifikát">
+  <div class="section-title">
+    <div><p class="eyebrow">Spojení · veřejná CA</p><h2>🔐 TLS certifikát</h2></div>
+    {#- ⭐ VV-D2 (29. 10. 2026): jméno serveru z potvrzenky / konfigurace, ⛔ natvrdo doména majitele. -#}
+    {%- set crt_host = crt.host or server_host or 'server (adresa nenastavena — DASHBOARD_PUBLIC_SERVER_HOST)' -%}
+    {{ help_bubble('TLS certifikát', 'Platnost certifikátu pro ' ~ crt_host ~ ', měřená ZVENKU stejně, jak se ptá Garmin — scripts/check-cert-expiry.sh, cron 5:35. Certbot obnovuje sám při 30 zbývajících dnech; práh 21 dní se proto neptá „blíží se konec?“, ale „selhala automatika?“ — a nechává tři týdny na reakci. Kontroluje se i vydavatel: self-signed certifikát má platnost 10 let a podle počtu dní by vypadal výborně, ale Garmin ho odmítne.') }}
+  </div>
+  <p>⭐ Garmin Connect Mobile vyžaduje <strong>veřejně důvěryhodný</strong> certifikát. ⛔ Po expiraci hodinky <strong>přestanou posílat data</strong> a appka v telefonu taky — a ⛔ nic to samo neohlásí. Proto je to tady.</p>
+  <div class="metric-table">
+    {#
+      ⭐ Když je potvrzenka zestárlá, `days_left` v souboru je z data měření —
+      ⛔ dneska už neplatí. `read_cert_status` proto dopočítá `days_left_extrapolated`
+      a řádek MUSÍ přiznat, že je to dopočet. ⛔ Ukázat staré číslo jako
+      naměřené by bylo přesně to lhaní, kterému se tahle obrazovka vyhýbá.
+    #}
+    {#
+      ⛔⛔ `crt.get('...')`, ⛔ NE `crt.neco is not none`.
+      🪤 `days_left_extrapolated` je ve slovníku POUZE u zestárlé potvrzenky.
+      Na chybějícím klíči vrací Jinja `Undefined` — a `Undefined is not none`
+      je ⛔ **TRUE**. ⇒ Zdravý certifikát by se vykreslil jako „DOPOČET" a
+      stránka by spadla na dalším undefined. ⭐ Tenhle řádek už tu chybu udělal.
+    #}
+    {% set dopocet = crt.get('days_left_extrapolated') %}
+    {% if dopocet is not none %}{% set dnu = dopocet ~ ' dnů — ⚠️ DOPOČET ze zestárlé kontroly (naměřeno ' ~ crt.days_left ~ ', práh ' ~ crt.warn_days ~ ')' %}
+    {% elif crt.days_left is not none %}{% set dnu = crt.days_left ~ ' dnů (práh ' ~ crt.warn_days ~ ')' %}
+    {% else %}{% set dnu = none %}{% endif %}
+    {{ metric_row('⏳ Zbývá platnosti', 'cert_status.days_left', dnu, 'Kolik dní certifikát ještě platí, změřeno ZVENKU. Certbot obnovuje při 30 zbývajících dnech ⇒ pod 21 dny obnova měla proběhnout před víc než týdnem a NEBĚŽELA. Nula = vypršel a hodinky už nekomunikují. Když je kontrola zestárlá, ukáže se DOPOČET: datum expirace se tím, že jsme se přestali dívat, nemění — a dopočet umí jen podstřelit, nikdy nadstřelit.', crt.state or 'unknown') }}
+    {{ metric_row('📅 Platí do', 'cert_status.not_after', crt.not_after, 'Datum z certifikátu, který server právě SERVÍRUJE — ⛔ ne z toho, co leží na disku. Rozdíl je podstatný: po obnově drží nginx starý certifikát v paměti, dokud se nereloadne.', none) }}
+    {{ metric_row('🏛️ Vydavatel', 'cert_status.issuer', crt.issuer, 'Musí obsahovat „Let’s Encrypt“. ⛔ Kdyby tu byl self-signed certifikát, měl by platnost 10 let a podle počtu dní by vypadal výborně — Garmin ho ale odmítne a hodinky přestanou fungovat. Proto se kontroluje i tohle, ne jen datum.', none) }}
+    {% if crt.age_hours is not none %}{% set crt_stari = '%.1f'|format(crt.age_hours) ~ ' h (práh ' ~ ('%g'|format(crt.stale_after_hours)) ~ ' h)' %}{% else %}{% set crt_stari = none %}{% endif %}
+    {{ metric_row('⏳ Stáří kontroly', 'cert_status.age_hours', crt_stari, 'Kdy se dohled naposledy zvenku zeptal. Cron běží 1× denně, práh 48 h přežije jedno vynechání. ⚠️ Stará kontrola NEZNAMENÁ propadlý certifikát — znamená „přestali jsme se dívat“, a proto je to ❔, ne poplach.', none) }}
+  </div>
+  <p class="chart-note">{{ crt.reason_label or 'Stav certifikátu se nepodařilo vyhodnotit.' }}</p>
+  {% if crt.state == 'unknown' %}<p class="chart-note">⚠️ Dohled hledá status uvnitř svého kontejneru na cestě <code class="metric-code">{{ crt.path or '—' }}</code> (na serveru <code class="metric-code">{{ server_ops.data_dir }}/cert_status.json</code>). ⭐ Když soubor na serveru <strong>vidíte</strong>, ale tady je ❔, <strong>nedoletěl mountem</strong> — spusťte znovu <code class="metric-code">admin-dashboard/deploy/redeploy.sh</code>. Když ho tam nevidíte vůbec, kontrola ještě nikdy neběžela: <code class="metric-code">scripts/check-cert-expiry.sh</code> + cron.</p>{% endif %}
+</section>
+{#
+  🧹 2026-09-17 — ÚKLID DAT (pátá potvrzenka).
+
+  ⭐ PROČ TAHLE KARTA VZNIKLA AŽ TEĎ, KDYŽ SE SOUBOR PSAL OD 26. 8.
+  Protože ho ⛔ nikdo nečetl. `scripts/cleanup.sh:70-83` zapisuje
+  `cleanup_status.json` od chvíle, kdy se opravil spouštěč — ale v celém
+  dohledu měl ten soubor **nula výskytů**. Vypadalo to jako hotová věc,
+  protože zapisovatel existoval.
+  ⭐⭐ PRAVIDLO: *potvrzenka bez čtenáře není potvrzenka.*
+
+  ⚠️⚠️ KADENCE JE TÝDENNÍ (cron `0 4 * * 0`), ⛔ NE DENNÍ.
+  Práh je proto **180 h** (168 + 12 h odklad), ⛔ ne 36–52 h jako u záloh.
+  🪤 S denním prahem by tahle karta svítila oranžově šest dní v týdnu — a
+  ⭐ trvale oranžový dohled je slepý dohled: naučí člověka barvu přehlížet
+  přesně v tu chvíli, kdy začne něco znamenat.
+
+  ⛔⛔ TEXT ⛔ NIKDY NEŘÍKÁ „ÚKLID NEPROBĚHL". Skript zapisuje potvrzenku
+  fail-open ⇒ její nepřítomnost pokrývá i „uklidilo se a jen o tom nevíme".
+  ⇒ Smí se říct nejvýš ❔ „NEVÍME".
+
+  ⛔ JEDEN odznak na kartu (`dashboard.js` počítá stav platformy z každého
+  `status-badge`).
+#}
+{% set clr = backup_files.cleanup or {} %}
+<section class="panel" aria-label="Úklid dat">
+  <div class="section-title">
+    <div><p class="eyebrow">Retence · týdně</p><h2>🧹 Úklid dat</h2></div>
+    {{ help_bubble('Úklid dat', 'Mazání dat po uplynutí retenční lhůty — scripts/cleanup.sh volá cleanup_all() v backendu, cron neděle 4:00. Uklízí smazané události, propadlé tokeny, provozní logy, notifikace a raw data z hodinek; glykémie se NEMAŽOU, jen se měří růst. Práh 180 h = jeden týdenní běh plus 12 hodin odkladu, takže vynechaná neděle se ozve ještě tutéž neděli večer. Protože skript zapisuje potvrzenku fail-open, chybějící potvrzenka znamená „nevíme“, NE „neproběhlo“.') }}
+  </div>
+  <p>⭐ Když úklid přestane běžet, ⛔ nic se nerozbije — data jen <strong>leží déle, než slibujeme</strong>. Přesně proto to potřebuje hlídače: ⛔ je to porucha, která sama o sobě ⛔ nebolí, a ⚖️ přitom je to věc, kterou máme v souhlasu.</p>
+  <div class="metric-table">
+    {% if clr.age_hours is not none %}{% set clr_stari = '%.1f'|format(clr.age_hours) ~ ' h (práh ' ~ ('%g'|format(clr.stale_after_hours)) ~ ' h)' %}{% else %}{% set clr_stari = none %}{% endif %}
+    {{ metric_row('⏳ Stáří potvrzenky', 'cleanup_status.age_hours', clr_stari, 'Kolik hodin uplynulo od posledního doloženého úklidu. Cron běží JEDNOU TÝDNĚ (neděle 4:00), takže normální hodnota je cokoli do 168 h. Práh 180 h přidává 12 hodin odkladu na protažený běh, restart nebo posun hodin — vynechaná neděle se tak ohlásí ještě tutéž neděli večer, ne až v pondělí.', clr.state or 'unknown') }}
+    {{ metric_row('📅 Naposledy doloženo', 'cleanup_status.finished_at', clr.finished_at, 'Čas z potvrzenky, kterou skript zapíše AŽ PO doběhnutí úklidu. Je to záznam o vykonané práci, ne o spuštění — proto se mu dá věřit. Co se ten běh opravdu uklidilo, je vidět jen v logu /var/log/glucobite-cleanup.log.', none) }}
+  </div>
+  <p class="chart-note">{{ clr.reason_label or 'Stav úklidu se nepodařilo vyhodnotit.' }}</p>
+  {# 🧹 V5-Z3 (26. 9. 2026): u DOLOŽENÉHO selhání (deník cleanup_failures.json) se věta „neznamená neproběhl“ ⛔ neukazuje — tam to skript sám hlásí. #}
+  {% if clr.state != 'ok' and clr.reason != 'failing' %}<p class="chart-note">⚠️ ⛔ <strong>Tohle ⛔ neznamená „úklid neproběhl“.</strong> <code class="metric-code">scripts/cleanup.sh</code> zapisuje potvrzenku <strong>fail-open</strong> — když do souboru nejde psát, jen si to poznamená do logu a uklidí dál. ⇒ Doložit se to dá jen z <code class="metric-code">/var/log/glucobite-cleanup.log</code>. ⭐ Když soubor na serveru <strong>vidíte</strong>, ale tady je ❔, <strong>nedoletěl mountem</strong> — spusťte znovu <code class="metric-code">admin-dashboard/deploy/redeploy.sh</code>. Když ho tam nevidíte vůbec, založte ho jednorázově (<code class="metric-code">sudo touch</code> + <code class="metric-code">sudo chown {{ server_ops.ops_user }}:{{ server_ops.ops_user }}</code>) — adresář <code class="metric-code">data/</code> vlastní kontejner, takže skript běžící jako <code class="metric-code">{{ server_ops.ops_user }}</code> tam nový soubor ⛔ nezaloží sám.</p>{% endif %}
+</section>
+{#
+  🔬 2026-09-23 — NOČNÍ BĚH CELÉ BACKENDOVÉ SADY (šestá potvrzenka).
+
+  ⭐⭐ PROČ: sada byla 19.–21. 9. 2026 ČERVENÁ a nikdo to nevěděl — běžela jen
+  při nasazení. *Červená sada, o které nikdo neví, je horší než žádná sada.*
+  Potvrzenku `data/test_gate_status.json` psal `docker/run-full-gate.sh` od
+  22. 9. — a ⛔ nikdo ji nečetl. *Údaj, který nikdo neuvidí, je totéž jako
+  údaj, který neexistuje.*
+
+  TŘI STAVY, ⛔ NE DVA: ✅ zelená jen PROKAZATELNĚ (čerstvá ≤ 26 h, plný běh,
+  `zelena: true` A `proslo` ≥ dolní mez) · 🔴 sada je červená (nebo noční běh
+  N× selhal a deník to dokládá) · ❔ nevíme (chybí / prázdná / stará / nula).
+  🪤 Dolní mez počtů: 22. 9. brána hlásila „sesbíráno 0 testů" a byla zelená.
+  ⭐⭐ *Naměřená 0 je VÝSLEDEK; chybějící údaj je NEZNALOST.*
+
+  ⚠️ ZÁMĚRNĚ mimo `backup_files` a mimo webhooky (`_apply_backup_files`):
+  karta ano, poplach v noci ne — to je rozhodnutí majitele.
+  ⛔ JEDEN odznak na kartu (`dashboard.js` počítá stav platformy z každého
+  `status-badge`) — stejně jako u úklidu.
+#}
+{% set tg = sources.test_gate or {} %}
+<section class="panel" aria-label="Noční běh celé testovací sady">
+  <div class="section-title">
+    <div><p class="eyebrow">Testy · každou noc 3:30</p><h2>🔬 Celá backendová sada</h2></div>
+    {{ help_bubble('Celá backendová sada', 'Každou noc ve 3:30 pustí cron na NUCu scripts/nightly-full-gate.sh → docker/run-full-gate.sh: CELÁ backendová sada (~3 000 testů), žádný výběr. Výsledek zapíše do data/test_gate_status.json a tahle karta ho čte. ✅ jen když je potvrzenka mladší než 26 h, z plného běhu, zelená A s prokazatelným počtem prošlých testů (dolní mez 100). 🔴 když je sada červená nebo noční běh opakovaně selhal. ❔ nevíme ve všech ostatních případech — včetně „potvrzenka je starší než 26 h“: včerejší zelená nic neříká o dnešku.') }}
+  </div>
+  <p>⭐ Brána při nasazení chytí červenou <strong>až při nasazení</strong>. Jenže 19.–21. 9. 2026 byla sada červená tři dny a <strong>nikdo to nevěděl</strong>, protože nikdo nenasazoval. ⇒ Sada běží <strong>každou noc</strong> a výsledek je tady — ⛔ ne v logu, na který se nikdo nedívá.</p>
+  <div class="metric-table">
+    {% if tg.age_hours is not none %}{% set tg_stari = '%.1f'|format(tg.age_hours) ~ ' h (práh ' ~ ('%g'|format(tg.stale_after_hours)) ~ ' h)' %}{% else %}{% set tg_stari = none %}{% endif %}
+    {{ metric_row('⏳ Stáří potvrzenky', 'test_gate_status.age_hours', tg_stari, 'Kolik hodin uplynulo od posledního dokončeného běhu sady. Cron běží denně ve 3:30, takže normální hodnota je do 24 h. Práh 26 h = jeden cyklus + 2 h rezerva na protažený běh. Starší potvrzenka = ❔ nevíme, NE zelená — sada od té doby prokazatelně neběžela.', tg.state or 'unknown') }}
+    {% if tg.zelena is true %}{% set tg_verdikt = '✅ zelená' %}{% elif tg.zelena is false %}{% set tg_verdikt = '🔴 červená' %}{% else %}{% set tg_verdikt = none %}{% endif %}
+    {{ metric_row('🎯 Výsledek posledního běhu', 'test_gate_status.zelena', tg_verdikt, 'Verdikt brány z návratového kódu pytestu — ne z textu. Zelená se tu ukáže i u zestárlé potvrzenky (je to to, co víme o POSLEDNÍM běhu), ale odznak výš už ji jako aktuální nebere.', none) }}
+    {% if tg.proslo is not none %}{% set tg_pocty = tg.proslo ~ ' prošlo · ' ~ (tg.padlo if tg.padlo is not none else '?') ~ ' padlo · ' ~ (tg.chyb if tg.chyb is not none else '?') ~ ' chyb · ' ~ (tg.preskoceno if tg.preskoceno is not none else '?') ~ ' přeskočeno' %}{% else %}{% set tg_pocty = none %}{% endif %}
+    {{ metric_row('🔢 Počty', 'test_gate_status.proslo', tg_pocty, 'Prošlo / padlo / chyb / přeskočeno ze souhrnu pytestu. Dolní mez pro zelenou je 100 prošlých: „zelená s nulou“ je přesně ta past z 22. 9. 2026, kdy se sada nesesbírala a brána tomu dala ✅. Naměřená nula je výsledek, chybějící údaj je neznalost.', none) }}
+    {{ metric_row('🔖 Commit', 'test_gate_status.commit', (tg.commit[:12] if tg.commit else none), 'Na kterém commitu sada běžela. Když se liší od commitu nasazeného backendu, výsledek se netýká toho, co běží.', none) }}
+    {{ metric_row('📅 Dokončeno', 'test_gate_status.kdy', tg.finished_at, 'Čas, kdy brána dopsala potvrzenku — tedy po doběhnutí celé sady, ne po spuštění.', none) }}
+    {% if tg.trvalo_s is not none %}{% set tg_trvalo = (tg.trvalo_s // 60) ~ ' min ' ~ (tg.trvalo_s % 60) ~ ' s' %}{% else %}{% set tg_trvalo = none %}{% endif %}
+    {{ metric_row('⏱️ Trvalo', 'test_gate_status.trvalo_s', tg_trvalo, 'Délka plného běhu. Odhad byl 10–20 min; tohle je naměřená hodnota, podle které se rozhoduje o paralelizaci — ne podle odhadu.', none) }}
+  </div>
+  <p class="chart-note">{{ tg.reason_label or 'Stav sady se nepodařilo vyhodnotit.' }}</p>
+  {% if tg.cervene %}
+  <p class="chart-note">🔴 <strong>Jmenovitě ({{ tg.cervene | length }}):</strong></p>
+  <ul class="chart-note">{% for c in tg.cervene[:25] %}<li><code class="metric-code">{{ c }}</code></li>{% endfor %}{% if tg.cervene | length > 25 %}<li>… a dalších {{ tg.cervene | length - 25 }} (celý seznam v potvrzence)</li>{% endif %}</ul>
+  {% endif %}
+  {% if tg.state == 'unknown' %}<p class="chart-note">⚠️ Dohled hledá potvrzenku uvnitř svého kontejneru na cestě <code class="metric-code">{{ tg.path or '—' }}</code> (na serveru <code class="metric-code">{{ server_ops.data_dir }}/test_gate_status.json</code>). ⭐ Když soubor na serveru <strong>vidíte</strong> a je v něm JSON, ale tady je ❔, <strong>nedoletěl mountem</strong> — spusťte znovu <code class="metric-code">admin-dashboard/deploy/redeploy.sh</code>. Když je prázdný nebo starý, <strong>neběží cron 3:30</strong> — návod: <code class="metric-code">docs/CRON-NOCNI-SADA.md</code>, log: <code class="metric-code">{{ tg.log_path }}</code>.</p>{% endif %}
+</section>
+{#
+  ⭐ 2026-09-02 — KTERÁ VERZE ČEHO TU VLASTNĚ BĚŽÍ.
+
+  Do dneška se to z prohlížeče zjistit NEDALO: backend ani dohled číslo verze
+  neměly a jediným identifikátorem byl tag docker image, viditelný jen přes SSH
+  (`docker ps`). Když tester napsal „nefunguje mi to", první otázka je „jakou
+  máš verzi?" — a druhá „a jakou má server?". Na tu druhou nebylo kde vzít
+  odpověď.
+
+  ⚠️ „Backend nevíme" NENÍ porucha — je to buď starší build (verzi hlásit
+  neumí), nebo neproběhlý deploy. Text verdiktu říká, jak to rozsoudit.
+  ⛔ A záměrně to nebarví stav platformy (viz macro `version_verdict`).
+#}
+{% set versions=sources.versions or {} %}{% set backend_verdict=backend_version_verdict((data.backend or {}).get('version')) %}
+<section class="panel" aria-label="Verze součástí">
+  <div class="section-title">
+    <div><p class="eyebrow">Co tu běží</p><h2>🔢 Verze součástí</h2></div>
+    {{ help_bubble('Verze součástí', 'Verze backendu chodí v poli system.backend.version a existuje od backendu 1.8.0 — starší build ji neposílá, což tady vypadá jako „nevíme“. Verze dohledu je konstanta v jeho vlastním kódu. Verzi APK najdete u konkrétního pacienta na stránce Pacienti (chodí heartbeatem, nejvýš 1× za 30 min). Verzi widgetu server nezná vůbec.') }}
+  </div>
+  {{ version_line('🖥️ Backend (API)', 'system.backend.version', (data.backend or {}).get('version'), backend_verdict) }}
+  {#- 📣 P3 RUN9b (10. 11. 2026): vyšla nová verze? Server nejvýš 1× za 24 h přečte
+      veřejný seznam vydání na GitHubu (`UPDATE_CHECK_ENABLED`). ⛔ Nebarví stav
+      platformy — „nelze ověřit" (repo ještě neexistuje, GitHub neodpověděl) není porucha. #}
+  {% set uc=(data.backend or {}).get('update_check') %}
+  <p class="chart-note" data-testid="update-check">📣 <strong>Nová verze serveru:</strong>
+  {% if uc is none %}❔ server tuhle kontrolu neumí (starší backend).
+  {% elif uc.status == 'disabled' %}⚪ kontrola je vypnutá (<code class="metric-code">UPDATE_CHECK_ENABLED=false</code>) — server se na GitHub nepřipojuje.
+  {% elif uc.status == 'ok' and uc.newer_available %}🆕 <strong>vyšla verze <code class="metric-code">{{ uc.latest_release }}</code></strong>{% if uc.release_url %} — <a href="{{ uc.release_url }}" rel="noopener noreferrer" target="_blank">poznámky k vydání</a>{% endif %}. Aktualizace podle návodu (instalace z <code class="metric-code">deploy/</code>: <code class="metric-code">python3 deploy/glucobite.py update</code>, ta sama nejdřív zálohuje).
+  {% elif uc.status == 'ok' and uc.newer_available == false %}✅ běží nejnovější vydání (<code class="metric-code">{{ uc.latest_release }}</code>).
+  {% elif uc.status == 'ok' %}❔ nejnovější vydání je <code class="metric-code">{{ uc.latest_release }}</code>, s touhle instalací ho nejde porovnat.
+  {% elif uc.status == 'invalid_repo' %}❔ <code class="metric-code">UPDATE_CHECK_REPO</code> nemá tvar <code class="metric-code">vlastnik/repo</code> — nekontroluje se.
+  {% elif uc.status == 'unknown' %}⏳ ještě nezkontrolováno (proběhne na pozadí, nejvýš 1× za 24 h).
+  {% else %}❔ nelze ověřit (veřejné repo zatím neexistuje nebo GitHub neodpověděl) — to není porucha.
+  {% endif %}</p>
+  {% if versions.dashboard %}{{ version_line('🔍 Dohledové centrum', 'versions.DASHBOARD_VERSION', versions.dashboard_version, versions.dashboard) }}{% endif %}
+  {% if versions.widget %}{{ version_line('⌚ Garmin widget', 'WIDGET_VERSION', none, versions.widget) }}{% endif %}
+  <p class="chart-note">📱 <strong>Verze appky</strong> je per pacient — najdete ji na stránce <a href="/patients">Pacienti</a>, i s verdiktem kompatibility. Nejnovější vydané APK: <code class="metric-code">{{ versions.current_app_version or '—' }}</code>. Tenhle dohled je psaný proti backendu <code class="metric-code">{{ versions.backend_version_expected or '—' }}</code>; ⭐ dohled je <strong>pozorovatel</strong> — když běží starší backend, degraduje na „nevíme“, ⛔ nespadne a nic si nevynucuje.</p>
+  <p class="chart-note">⚠️ <strong>Alembic head ≠ verze backendu.</strong> Většina deployů žádnou migraci nenese, takže „🧱 Migrace schématu = ok“ výš ⛔ neznamená „na serveru běží nový kód“. Na to je právě tenhle panel. Matice, co s čím funguje: <code class="metric-code">docs/prirucka/40-VERZE-A-KOMPATIBILITA.md</code> (vysvětlení) + <code class="metric-code">admin-dashboard/app/versions.py</code> (verdikt, který čte tahle obrazovka).</p>
+</section>
+{% set history=sources.ingest_history %}<section class="panel trend-panel"><div class="section-title"><div><p class="eyebrow">Denní flow zdrojů</p><h2>📡 Historie ingestů</h2></div><nav class="window-switch" aria-label="Okno historie ingestů"><a href="/system?window=7d"{% if history_window == '7d' %} aria-current="page"{% endif %}>7 dní</a><a href="/system?window=30d"{% if history_window == '30d' %} aria-current="page"{% endif %}>30 dní</a><a href="/system?window=90d"{% if history_window == '90d' %} aria-current="page"{% endif %}>90 dní</a></nav></div>
+{% if history.state == 'ok' and history.data and history.data.series %}<div class="chart-wrap large-chart"><canvas id="ingest-history-chart" aria-label="Denní počet měření podle zdroje; mezera znamená výpadek" role="img"></canvas></div><script type="application/json" id="ingest-history-data">{{ history.data.series | tojson }}</script><p class="chart-note">Mezera není nula: znamená den bez dat. Zdroj se stavem unknown se nekreslí jako funkční.</p>
+{% elif history.state == 'unknown' or history.data is none %}{{ empty_state('unknown', 'Historii ingestů se nepodařilo načíst', 'Neznámý stav se nekreslí jako nula ani OK.') }}
+{% else %}{{ empty_state('not_instrumented', 'Zatím žádná historie ingestů', 'Backend zatím neposlal zobrazitelné denní body.') }}{% endif %}</section>
+{% endblock %}
+
+<!-- EOF buffer for OneDrive integrity. -->
+<!-- .............................................. -->
+<!-- .............................................. -->

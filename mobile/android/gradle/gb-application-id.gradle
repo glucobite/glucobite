@@ -1,0 +1,160 @@
+// RUN9-APP-ID varianta D (majitel 9. 11. 2026: "ano varianta D, udelej to v run9";
+// upresneni tehoz dne: 12 hex, vyjimku majitele nastavi jen jeho soukromy skript).
+//
+// PROC GROOVY A PROC TADY (11. 11. 2026, release 1.45.0+59): puvodni Kotlin skript
+// (gb-application-id.gradle.kts, aplikovany pres apply(from = ...)) shazoval Android
+// lint (lintVitalAnalyzeRelease: "Cannot find a KaModule for the VirtualFile" - chyba
+// samotneho lintu, overeno: bez skriptu lint projde, se skriptem i mimo slozku app
+// padne). Groovy skript lint cte jinym parserem a nepada. Logika je 1:1 stejna;
+// chovani overuje scripts/tests/test_run9_app_id_varianta_d_2026_11_09.py skutecnym
+// Gradlem. Lezi mimo slozku modulu app (android/gradle/).
+//
+// ID aplikace (Android applicationId) GlucoBite. Vola se z build.gradle.kts
+// (apply(from = ...)) a vysledek preda pres `extra` (Groovy `ext`):
+//   gbApplicationId    vysledne ID (bez pripony .zkusebna - tu pridava debug blok)
+//   gbIdPuvod          "konfigurace" | "otisk" | "zalozni"
+//   gbOtiskPodpisu     SHA-256 otisk certifikatu podpisoveho klice (mala hex,
+//                      bez dvojtecek) nebo "" (klic neni / nejde precist)
+//
+// PRAVIDLA:
+//  1. GB_APPLICATION_ID v glucobite.config.json vyplnene => to ID (overeny tvar).
+//  2. Prazdne / chybi => ID ODVOZENE z podpisoveho klice:
+//       app.glucobite.k<prvnich 12 znaku SHA-256 otisku DER certifikatu klice>
+//     (mala pismena, bez dvojtecek). Kazdy stavitel ma vlastni klic => vlastni
+//     ID; stale presne tak dlouho jako klic. Stejnou definici pouziva instalace
+//     serveru pro assetlinks.json (deploy/glucobite.py) - NEMENIT jen tady.
+//  3. Klic neni (zadny key.properties) nebo nejde precist => zalozni
+//     app.glucobite.debug - jen pro ladici build; release se ZASTAVI.
+//  4. Vysledne ID com.glucobite.mobile (i s priponou) = ID autora projektu.
+//     Release s nim projde JEN s vyjimkou GB_MAJITEL_APP_ID=1, kterou nastavuje
+//     jen autoruv neverejny skript. Chrani to proti OMYLU (ze by vsichni meli
+//     stejne ID jako autor), ne proti umyslu - v otevrenem kodu to nejde.
+// Kotlin `namespace` (build.gradle.kts) se tim NEMENI - ID aplikace a namespace
+// jsou dve ruzne veci (developer.android.com/build/configure-app-module).
+
+def gbIdPredpona = "app.glucobite.k"
+def gbIdDelkaOtisku = 12
+def gbIdZalozni = "app.glucobite.debug"
+// Jen pro STRAZ (pravidlo 4) - nikdy se nepouzije jako vychozi hodnota.
+def gbIdAutora = "com.glucobite.mobile"
+def gbIdPromennaVyjimky = "GB_MAJITEL_APP_ID"
+
+File gbIdKonfigurace = rootProject.file("../../glucobite.config.json")
+File gbIdKeyProperties = rootProject.file("key.properties")
+
+// Pozor Groovy: top-level `def` neni videt uvnitr metod => vse se predava parametrem
+// (closures vidi, proto jsou nize closures).
+def gbIdZKonfigurace = { File konfigurace ->
+    if (!konfigurace.exists()) return ""
+    def mapa
+    try {
+        mapa = new groovy.json.JsonSlurper().parse(konfigurace)
+    } catch (Exception e) {
+        throw new GradleException(
+            "glucobite.config.json neni platny JSON (${e.message}). " +
+                "Oprav ho podle glucobite.config.example.json."
+        )
+    }
+    if (!(mapa instanceof Map)) return ""
+    def hodnota = mapa.get("GB_APPLICATION_ID")
+    return (hodnota instanceof String) ? hodnota.trim() : ""
+}
+
+// Vraci [otisk, chyba]. Otisk = SHA-256 DER certifikatu klice keyAlias.
+def gbIdOtiskKlice = { File keyProperties ->
+    if (!keyProperties.exists()) return [null, null]
+    try {
+        def p = new Properties()
+        keyProperties.withInputStream { p.load(it) }
+        String soubor = (p.getProperty("storeFile") ?: "").trim()
+        String heslo = p.getProperty("storePassword") ?: ""
+        String alias = (p.getProperty("keyAlias") ?: "").trim()
+        if (soubor.isEmpty() || alias.isEmpty()) {
+            return [null, "v key.properties chybi storeFile nebo keyAlias"]
+        }
+        File ulozisteSoubor = file(soubor)
+        if (!ulozisteSoubor.exists()) {
+            return [null, "soubor s klicem (storeFile z key.properties) neexistuje"]
+        }
+        def ks = java.security.KeyStore.getInstance(ulozisteSoubor, heslo.toCharArray())
+        def cert = ks.getCertificate(alias)
+        if (cert == null) {
+            return [null, "klic se jmenem keyAlias z key.properties v souboru neni"]
+        }
+        byte[] d = java.security.MessageDigest.getInstance("SHA-256").digest(cert.encoded)
+        return [d.collect { String.format("%02x", it) }.join(""), null]
+    } catch (Exception e) {
+        // Zamerne BEZ e.message - nesmi se vypsat nic z key.properties.
+        return [null, "soubor s klicem nejde otevrit (spatne heslo storePassword nebo poskozeny soubor)"]
+    }
+}
+
+def gbIdTvar = ~/^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+$/
+String gbIdVKonfiguraci = gbIdZKonfigurace(gbIdKonfigurace)
+def gbIdKlic = gbIdOtiskKlice(gbIdKeyProperties)
+String gbIdOtisk = gbIdKlic[0]
+String gbIdChybaKlice = gbIdKlic[1]
+
+String gbIdFinalni
+String gbIdPuvod
+if (!gbIdVKonfiguraci.isEmpty()) {
+    if (!(gbIdVKonfiguraci ==~ gbIdTvar)) {
+        throw new GradleException(
+            "glucobite.config.json: GB_APPLICATION_ID '${gbIdVKonfiguraci}' neni platne ID " +
+                "aplikace (napr. cz.mojedomena.glucobite - pismena, cislice, _ a tecky). " +
+                "Prazdne = ID se samo odvodi z podpisoveho klice (${gbIdPredpona}...)."
+        )
+    }
+    gbIdFinalni = gbIdVKonfiguraci
+    gbIdPuvod = "konfigurace"
+} else if (gbIdOtisk != null) {
+    gbIdFinalni = gbIdPredpona + gbIdOtisk.take(gbIdDelkaOtisku)
+    gbIdPuvod = "otisk"
+} else {
+    gbIdFinalni = gbIdZalozni
+    gbIdPuvod = "zalozni"
+}
+
+ext.gbApplicationId = gbIdFinalni
+ext.gbIdPuvod = gbIdPuvod
+ext.gbOtiskPodpisu = gbIdOtisk ?: ""
+
+// RUN10 / APK-ID-VYPIS (majitel RUN10 schvalil): `logger.quiet`, ne
+// `lifecycle` - `flutter build apk` bez `-v` uroven lifecycle skryva a radek
+// "GlucoBite: ID aplikace ..." se ve vypisu neukazal (zkouska navodu ve VM
+// 11. 11. 2026). quiet se ukaze vzdy.
+if (gbIdPuvod == "otisk") {
+    def sDvojteckami = (0..<(gbIdOtisk.length().intdiv(2))).collect { gbIdOtisk.substring(it * 2, it * 2 + 2) }
+        .join(":").toUpperCase()
+    logger.quiet(
+        "GlucoBite: ID aplikace ${gbIdFinalni} (odvozeno z podpisoveho klice; otisk SHA-256 " +
+            "${sDvojteckami})"
+    )
+} else {
+    logger.quiet("GlucoBite: ID aplikace ${gbIdFinalni} (${gbIdPuvod})")
+}
+
+boolean gbIdJeAutora = gbIdFinalni == gbIdAutora || gbIdFinalni.startsWith(gbIdAutora + ".")
+boolean gbIdVyjimka = providers.environmentVariable(gbIdPromennaVyjimky).getOrNull() == "1"
+
+// Strazi jen release (doFirst = az pri SPUSTENI ulohy, jako AUD8-023):
+// konfigurace projektu, `flutter run` a ladici buildy jdou dal.
+String gbIdChybaRelease = null
+if (gbIdPuvod == "zalozni" && gbIdChybaKlice != null) {
+    gbIdChybaRelease = "RUN9-APP-ID: podpisovy klic nejde precist - ${gbIdChybaKlice}. " +
+        "ID aplikace se pocita z klice, bez nej release nejde. Zkontroluj android/key.properties " +
+        "(storeFile, storePassword, keyAlias) podle navodu docs/navody/apk-sestaveni/NAVOD.md."
+} else if (gbIdJeAutora && !gbIdVyjimka) {
+    gbIdChybaRelease = "RUN9-APP-ID: ID aplikace '${gbIdFinalni}' patri autorovi projektu - vlastni sestaveni ho " +
+        "nesmi pouzit (jinak by vsichni meli stejnou appku). Nech GB_APPLICATION_ID v " +
+        "glucobite.config.json PRAZDNE (ID se samo odvodi z tveho klice) nebo zadej vlastni, " +
+        "napr. cz.mojedomena.glucobite."
+}
+if (gbIdChybaRelease != null) {
+    String zprava = gbIdChybaRelease
+    tasks.configureEach { t ->
+        if (t.name == "assembleRelease" || t.name == "bundleRelease" || t.name == "packageRelease") {
+            t.doFirst { throw new GradleException(zprava) }
+        }
+    }
+}

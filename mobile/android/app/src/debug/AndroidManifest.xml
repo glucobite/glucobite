@@ -1,0 +1,15 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <!-- The INTERNET permission is required for development. Specifically,
+         the Flutter tool needs it to communicate with the running application
+         to allow setting breakpoints, to provide hot reload, etc.
+    -->
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- U11 Zkušebna (17. 10. 2026, podmínka auditora Z-B): JEN ladicí build
+         (emulátor) má viditelně jiný název, ať se nikdy nesplete se skutečnou
+         appkou. Release název bere z hlavního manifestu beze změny.
+         http na 10.0.2.2 povoluje src/debug/res/xml/network_security_config.xml. -->
+    <application
+        android:label="GlucoBite ZKUŠEBNA"
+        tools:replace="android:label" />
+</manifest>

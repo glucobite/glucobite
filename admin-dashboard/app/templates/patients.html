@@ -1,0 +1,467 @@
+{% extends "base.html" %}{% from "macros.html" import help_bubble, source_state, unavailable, empty_state, local_time, version_verdict, version_line %}
+{% block title %}Pacienti · GlucoBite Dohled{% endblock %}
+
+{#
+  ⭐ JEDNA OBRAZOVKA, ZE KTERÉ SE RÁNO POZNÁ, JESTLI TESTEROVI V NOCI
+     FUNGOVALY ALARMY.
+
+  ⛔ Na téhle stránce není a nesmí být ANI JEDNA glykémie. Backend posílá jen
+     časy, délky děr v sekundách, počty a boolean příznaky; `api_client.get_patient_ops`
+     to fail-closed ověřuje (odmítne desetinné číslo i neanonymní štítek).
+     Kdyby se řez nedal ověřit, dorazí sem `state == 'unknown'` a stránka
+     radši nezobrazí nic — falešná zelená je horší než přiznané „nevím".
+#}
+
+{% macro dur(seconds) -%}
+  {%- if seconds is none -%}—
+  {%- elif seconds < 60 -%}{{ seconds | int }} s
+  {%- elif seconds < 3600 -%}{{ (seconds // 60) | int }} min
+  {%- else -%}{{ (seconds // 3600) | int }} h {{ ((seconds % 3600) // 60) | int }} min
+  {%- endif -%}
+{%- endmacro %}
+
+{#
+  ⭐ Velká hodnota karty musí být KRÁTKÁ (plné datum „1. 9. 2026 12:48:38“ se
+  do karty nevejde a mačká se), ale nesmí ztratit informaci — přesné razítko
+  proto zůstává vedle jako menší text (`local_time`), jen relativní čas jde
+  do velkého písma. `dur(None)` už samo vrací „—“, ale prefix „před“/„za“
+  před holou pomlčkou by byl vymyšlený údaj („před —“) — proto ho macro
+  přidává, jen když sekundy opravdu známe.
+#}
+{% macro age_text(seconds) -%}
+  {%- if seconds is none -%}—
+  {%- else -%}před {{ dur(seconds) }}
+  {%- endif -%}
+{%- endmacro %}
+
+{#
+  ⚠️ Pojistka mrtvého muže ukazuje, KDY vystřelí — tedy čas v BUDOUCNOSTI.
+  Sekundy tu můžou vyjít záporné (`seconds_between` počítá „cíl mínus teď“),
+  a to se musí přečíst jako „za“, ne jako „před −45 min“.
+#}
+{% macro until_text(seconds) -%}
+  {%- if seconds is none -%}—
+  {%- elif seconds < 0 -%}před {{ dur(-seconds) }}
+  {%- else -%}za {{ dur(seconds) }}
+  {%- endif -%}
+{%- endmacro %}
+
+{#
+  ⛔ TŘI STAVY, NE DVA. Chybějící údaj NENÍ „v pořádku" ani „porucha“:
+     ✅ víme, že je to v pořádku   ⛔ víme, že je problém   ❔ NEVÍME
+  `value is undefined` tu MUSÍ být vedle `is none`: když telefon nikdy nehlásil,
+  backend celý blok neposílá a Jinja podstrčí Undefined — to není `none`, ale
+  je to falsy, takže by se to bez téhle větve vykreslilo jako ⛔ TVRZENÍ
+  („VYPNUTO uživatelem“) nad údajem, který jsme nikdy nedostali.
+#}
+{% macro flag(value, ok_text, bad_text, unknown_text='nevíme') -%}
+  {%- if value is undefined or value is none -%}<span class="patient-flag flag-unknown" title="Tenhle údaj jsme nedostali. „Nevíme“ NENÍ ani „v pořádku“, ani „porucha“.">❔ {{ unknown_text }}</span>
+  {%- elif value -%}<span class="patient-flag flag-ok">✅ {{ ok_text }}</span>
+  {%- else -%}<span class="patient-flag flag-bad">⛔ {{ bad_text }}</span>
+  {%- endif -%}
+{%- endmacro %}
+
+{% macro patient_badge(state) -%}
+  {% set info = {
+    'ok': ('✅', 'Funguje', 'Sběr dat běží, telefon se hlásí, oprávnění jsou v pořádku.'),
+    'degraded': ('⚠️', 'Vidět, neřešit hned', 'Něco není ideální, ale alarmy se pravděpodobně vyhodnocují. Nebudí notifikací.'),
+    'critical': ('⛔', 'Alarmy NEFUNGUJÍ', 'Prokazatelně se nevyhodnocují prahy. Tenhle stav posílá notifikaci.'),
+    'unknown': ('❔', 'Nevíme', 'Stav se nepodařilo určit. ⛔ Není to ani „v pořádku“, ani „porucha“ — jen chybí podklad.'),
+    'not_started': ('🚧', 'Ještě nezačal', 'Server od tohohle účtu nikdy neviděl ani data, ani hlášení telefonu.')
+  }.get(state, ('❔', state or 'Neznámé', 'Neznámý stav — ověřte kontrakt.')) %}
+  {#- ⛔ `critical` musí být na první pohled ČERVENĚ a `unknown` ŠEDĚ. Dřív se
+      obojí mapovalo na třídu `state-unknown`, takže „Alarmy NEFUNGUJÍ" mělo
+      tutéž barvu jako „Nevíme" — tři stavy splynuly ve dva. Barvy pro
+      `state-critical` / `state-not_started` jsou dopsané ve styles.css.
+      ⚠️ Třída NENÍ jen kosmetika: `dashboard.js` z ní odvozuje stav celé
+      platformy podle `policy.CRITICAL_STATES` / `WARNING_STATES`. Proto tam
+      `critical` patří (nejhorší nález = červená platforma) a `not_started`
+      ne (očekávaný stav pozvaného účastníka, ne poplach). -#}
+  <span class="status-badge state-{{ state or 'unknown' }}" title="{{ info[2] }}" aria-label="Stav pacienta: {{ info[1] }}">{{ info[0] }} {{ info[1] }}</span>
+{%- endmacro %}
+
+{% block content %}
+<section class="page-heading">
+  <p class="eyebrow">Per-pacientský provozní dohled · bez zdravotních dat</p>
+  <h1>Pacienti</h1>
+  <p>U vlastní aplikace si výpadku všimnete sami. <strong>U cizího pacienta si ho nevšimne nikdo</strong> — a jde o noční hypoglykemické alarmy. Tahle stránka odpovídá na jedinou otázku: <em>fungovalo tomuhle člověku v noci sledování?</em></p>
+</section>
+
+{#
+  ⭐ POJISTKA HLÍDÁ STAV, NE PŘÍZNAK SELHÁNÍ.
+
+  Tenhle panel je ZÁMĚRNĚ statický a ZÁMĚRNĚ mimo `{% if %}` větve níž —
+  vykreslí se i tehdy, když je řez nedostupný nebo je seznam pacientů prázdný.
+  Popisuje totiž vlastnost ARCHITEKTURY, ne stav dat: ať je stránka jakkoli
+  zelená, server pacientovi nic poslat neumí.
+
+  ⛔ Kdyby se to sem nenapsalo, čtou se zelené fajfky výš jako „a kdyby něco,
+  server to zachytí". Nezachytí. Nikdo se nedívá mezi 22:00 a 08:00.
+
+  Kdyby push vrstva někdy vznikla, tenhle panel se MUSÍ přepsat (nebo smazat)
+  ve stejném commitu — jinak bude lhát opačným směrem.
+#}
+<section class="panel">
+  <div class="section-title">
+    <div><p class="eyebrow">Rozsah dohledu</p><h2>⛔ Server pacientovi alarm poslat NEUMÍ</h2></div>
+    {{ help_bubble('Rozsah dohledu', 'Backend nemá žádnou push infrastrukturu (FCM ani APNs). Všechny notifikace vyrábí telefon sám; server je jen datový zdroj, ze kterého si telefon při každém cyklu stáhne podklady.') }}
+  </div>
+  <p>Zelená na téhle stránce znamená „<strong>telefonu se daří</strong>“, ne „<strong>někdo hlídá</strong>“. <strong>Hypoglykemický alarm vzniká výhradně na telefonu pacienta.</strong> Když Android appku uspí, zabije ji optimalizace baterie nebo telefon ztratí síť, <strong>hypoglykémii nenahlásí NIKDO</strong> — server nemá kudy.</p>
+  <ul class="patient-reasons">
+    <li><code class="metric-code">push / FCM / APNs</code> ⛔ <strong>neexistuje</strong> — backend nemá jedinou implementaci (<code class="metric-code">backend/routers/post_meal_alerts.py:8</code> to přiznává v komentáři). Tabulka <code class="metric-code">device_tokens</code> navzdory poznámce v <code class="metric-code">data_subject_service.py</code> drží tokeny hodinek Garmin, ne push tokeny.</li>
+    <li><code class="metric-code">tasks/risk_monitor.py</code> ⛔ <strong>write-only do logu</strong> — každých 5 minut spočítá hypo skóre všem aktivním účtům a při ≥ 70 zapíše <code class="metric-code">logger.warning("risk.alert")</code>. Nikam dál to nejde a nikdo to nečte.</li>
+    <li><code class="metric-code">GET /statistics/hypo-risk</code> ✅ telefon si ho <strong>sám doptává</strong> každý cyklus a při skóre ≥ 70 si udělá <em>vlastní</em> notifikaci. ⚠️ Je to tedy pořád na telefonu — a je to <strong>predikce</strong>, která <strong>záměrně nepřebíjí režim Nerušit</strong> (to smí jen naměřené podkročení prahu).</li>
+    <li>🛟 Jediné, co běží mimo appku, je <strong>pojistka mrtvého muže</strong> (systémový budík) — ta je ale taky <strong>na telefonu</strong> a hlásí se notifikací, takže bez povolených oznámení mlčí i ona.</li>
+  </ul>
+  <p class="chart-note">⭐ Praktický důsledek pro provoz studie: pacient <strong>musí</strong> mít zapnutou oficiální appku výrobce senzoru (LibreLink / Dexcom) i s jejími alarmy. GlucoBite je <strong>druhá</strong> hlídka. Ranní „cinklo / necinklo“ od pacienta je dnes jediná zpětná vazba, která odhalí hypoglykémii bez alarmu. Postavit serverovou push vrstvu = nová infrastruktura (odhad <strong>3–5 dní</strong>: FCM projekt, registrace tokenů, GDPR/consent, dedup proti lokálním alarmům, testy) — viz <code class="metric-code">docs/BACKLOG.md</code>.</p>
+</section>
+
+{% set source = sources.patients %}
+{#- 📱 2026-09-24: nejnovější vydané APK podle backendu (`/system` →
+    `data.backend.latest_app_version`). `none` = neposlal ⇒ sloupec „Nová APK?"
+    je ❔ u všech, ⛔ ne ✅. Táž hodnota, kterou dostává telefon. -#}
+{% set latest_apk = latest_app_version_from_system(sources.system) %}
+{{ source_state(source, 'Provozní stav pacientů') }}
+{{ unavailable(source) }}
+{% set data = source.data or {} %}
+
+{% if source.state == 'unknown' %}
+  {{ empty_state('unknown', 'Provozní stav pacientů není dostupný', 'Backend neposkytl řez, který by šlo bezpečně ověřit. Dashboard fail-closed nezobrazuje nic — ani „vypadá to dobře“. Pokud je error_code patient_ops_health_data_leak nebo patient_ops_identifier_leak, ⛔ NEJDE o výpadek: dohled odmítl vykreslit odpověď, ve které bylo něco, co v provozním řezu být nesmí.', 'GET /api/internal/admin-dashboard/v1/patients/ops') }}
+{% elif data.disabled %}
+  {{ empty_state('not_instrumented', 'Per-pacientský dohled je vypnutý', 'PATIENT_OPS_ENABLED=false na backendu. Dokud běží studie, má být zapnutý.') }}
+{% elif not data.patients %}
+  {{ empty_state('not_instrumented', 'Zatím žádný sledovaný účet', 'Objeví se tu každý aktivní účet, u kterého čekáme, že bude používat mobilní appku — hned, ne až něco pošle. Vyloučené jsou jen servisní účty (dohled, integrace): ' ~ (data.service_accounts_excluded or 0) ~ '. Když vám tu někdo chybí, podívejte se na PATIENT_OPS_SERVICE_ACCOUNTS — nemá tam být.') }}
+{% else %}
+
+{% set counts = data.counts or {} %}
+<section class="panel">
+  <div class="section-title">
+    <div><p class="eyebrow">Ranní pohled</p><h2>🌅 Jak dopadla noc</h2></div>
+    {{ help_bubble('Jak dopadla noc', 'Nejhorší stav je nahoře. „Největší díra v noci“ je nejdelší úsek bez jediné CGM hodnoty mezi 22:00 a 08:00 místního času — tedy doba, po kterou se prokazatelně nevyhodnocoval hypo alarm.') }}
+  </div>
+  <p class="chart-note">
+    ⛔ Alarmy nefungují: <strong>{{ counts.get('critical', 0) }}</strong> ·
+    ⚠️ vidět: <strong>{{ counts.get('degraded', 0) }}</strong> ·
+    ❔ nevím: <strong>{{ counts.get('unknown', 0) }}</strong> ·
+    ✅ v pořádku: <strong>{{ counts.get('ok', 0) }}</strong> ·
+    🚧 nezačal: <strong>{{ counts.get('not_started', 0) }}</strong>
+  </p>
+  {% if data.service_accounts_excluded %}
+  {#- Vyloučení musí být VIDĚT. Tichý filtr je za měsíc filtr, o kterém nikdo
+      neví — a „chybí mi tu pacient" se pak hledá hodinu. -#}
+  <p class="chart-note">🛠️ Servisní účty vyloučené ze sledování: <strong>{{ data.service_accounts_excluded }}</strong> — účty dohledu a integrací, u kterých <em>nečekáme</em>, že spustí mobilní appku. Do stavu platformy nevstupují. Kdo přesně je servisní, se nastavuje v <code class="metric-code">PATIENT_OPS_SERVICE_ACCOUNTS</code> nebo <code class="metric-code">users.created_via='service'</code> (viz <code class="metric-code">docs/DOHLED-PACIENTA-2026-08-31.md</code>).</p>
+  {% endif %}
+
+  <div class="study-table-wrap">
+    <table class="study-table">
+      <thead>
+        <tr>
+          <th scope="col">Pacient</th>
+          <th scope="col">Stav</th>
+          <th scope="col">Poslední CGM</th>
+          <th scope="col">Největší díra v noci</th>
+          <th scope="col">Pokrytí noci</th>
+          <th scope="col">Telefon se ozval</th>
+          {#- ⭐ 2026-09-02: dřív tu bylo jen holé číslo, které samo o sobě
+              neodpovídá na otázku „a je to problém?". Verdikt je vedle něj. -#}
+          <th scope="col">Verze appky</th>
+          <th scope="col">Kompatibilita</th>
+          {#- 📱 2026-09-24: „má nejnovější, co existuje — a když ne, musím mu
+              něco POSLAT?" Čtyři stavy (✅ ⚠️ 🔴 ❔); 🔴 chodí i do HA. -#}
+          <th scope="col">Nová APK?</th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for p in data.patients %}
+        <tr>
+          <th scope="row"><code class="metric-code">{{ p.label }}</code></th>
+          <td>{{ patient_badge(p.state) }}</td>
+          <td>{% if p.cgm.age_seconds is not none %}před {{ dur(p.cgm.age_seconds) }}{% else %}nikdy{% endif %}</td>
+          {#- „—" se čte jako „nic tam nebylo", tedy jako údaj. Když díru ani
+              pokrytí neznáme (účet, ze kterého nikdy nic nepřišlo), musí to
+              být přiznané „nevíme", ne pomlčka. -#}
+          <td>{% if p.cgm.night_max_gap_seconds is not none %}{{ dur(p.cgm.night_max_gap_seconds) }}{% else %}<span class="patient-flag flag-unknown" title="Ze senzoru nikdy nic nedorazilo — noc nemáme z čeho spočítat.">❔ nevíme</span>{% endif %}</td>
+          <td>{% if p.cgm.night_coverage_pct is not none %}{{ p.cgm.night_coverage_pct }} % ({{ p.cgm.night_readings }} měření){% else %}<span class="patient-flag flag-unknown" title="Ze senzoru nikdy nic nedorazilo — pokrytí noci nemáme z čeho spočítat.">❔ nevíme</span>{% endif %}</td>
+          {#- ⛔ „nehlásí (starší APK)" bylo TVRZENÍ o příčině, kterou neznáme:
+              stejně dobře to může být nová instalace, zabitá služba nebo
+              telefon bez sítě. Tady se smí říct jen to, co víme: nic nedorazilo. -#}
+          <td>{% if p.heartbeat.supported %}{% if p.heartbeat.age_seconds is not none %}před {{ dur(p.heartbeat.age_seconds) }}{% else %}<span class="patient-flag flag-unknown" title="Tep dorazil, ale bez času — nevíme, kdy.">❔ nevíme</span>{% endif %}{% else %}<span class="patient-flag flag-unknown" title="Server od tohohle telefonu nikdy nedostal hlášení. Proč, nevíme: starší APK, nová instalace, zabitá služba i telefon bez sítě vypadají odsud stejně.">❔ nikdy se neozval</span>{% endif %}</td>
+          {#- ⛔ „—" se čte jako změřená nepřítomnost. Když telefon nikdy nic
+              neposlal, je pravdivé „nedorazilo nic", ne pomlčka. -#}
+          <td>{% if p.app.version %}<code class="metric-code">{{ p.app.version }}</code>{% else %}<span class="patient-flag flag-unknown">nedorazilo nic</span>{% endif %}</td>
+          <td>{{ version_verdict(app_version_verdict(p.app.version)) }}</td>
+          <td>{{ version_verdict(app_update_verdict(p.app.version, latest_apk)) }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {#- Dřív tu stálo „Okno posledního řádku", ale vypisuje se `patients[0]`,
+      tedy PRVNÍ. Drobnost, ale je to nepravdivý popisek u čísla. -#}
+  <p class="chart-note">Noc = {{ data.night_window_label if data.night_window_label else '22:00–08:00 místního času' }}. Okno prvního řádku: {{ local_time(data.patients[0].night_window.start) }} → {{ local_time(data.patients[0].night_window.end) }}.</p>
+</section>
+
+{% for p in data.patients %}
+<section class="panel">
+  <div class="section-title">
+    <div><p class="eyebrow">Pacient</p><h2>{{ p.label }}</h2></div>
+    {{ patient_badge(p.state) }}
+  </div>
+
+  {% if p.reasons %}
+  {#- ⚠️ 2026-09-21: tahle mapa má DVOJČE v `app/policy.py`
+      (`PATIENT_REASON_LABELS`, text notifikace). Texty se smí lišit (zpráva
+      je kratší), ⛔ KLÍČE ne — test `test_dnd_unknown_je_v_nalezech_2026_09_21`
+      hlídá, že důvod známý jedné straně zná i druhá. Nový důvod = dva řádky. -#}
+  <ul class="patient-reasons">
+    {% for reason in p.reasons %}
+    <li><code class="metric-code">{{ reason }}</code> {{ {
+      'never_reported': 'zatím se nikdy neozval (nezačal používat appku?)',
+      'cgm_never_arrived': 'ze senzoru nikdy nedorazila žádná data',
+      'cgm_gap_now': 'nechodí data ze senzoru',
+      'cgm_gap_night_now': 'V NOCI NECHODÍ DATA — alarmy se právě teď nevyhodnocují',
+      'cgm_gap_short': 'krátce nechodí data (sprcha, výtah, přendání senzoru — nebudí)',
+      'cgm_gap_last_night': 'dnes v noci byla dlouhá díra v datech',
+      'heartbeat_never': 'telefon nikdy nehlásil svůj stav — ⛔ nevíme, jestli mu sledování běží',
+      'monitoring_unknown': 'telefon neřekl, jestli má sledování zapnuté — nevíme',
+      'heartbeat_late': 'telefon se dlouho neozval',
+      'heartbeat_stale': 'TELEFON MLČÍ — sledování na pozadí nejspíš neběží',
+      'monitoring_disabled': 'má vypnuté sledování na pozadí',
+      'notifications_denied': 'ZAKÁZANÉ NOTIFIKACE — alarm nemá jak zazvonit',
+      'low_alarm_off': 'má vypnutý alarm nízké glykémie',
+      'backend_token_fault': 'appka nemá platné přihlášení — alarmy se nevyhodnocují',
+      'exact_alarms_denied': 'zakázané přesné budíky — pojistka mrtvého muže se nenasadí',
+      'battery_optimized': 'aplikaci škrtí optimalizace baterie',
+      'dnd_may_silence': 'režim Nerušit může hypo alarm umlčet',
+      'dnd_unknown': 'telefon neřekl, jestli hypo alarm přebíjí režim Nerušit — nevíme',
+      'hc_permissions_missing': 'appka nemá oprávnění k Health Connectu — data z Health Connectu nechodí a nebudou',
+      'hc_permissions_unknown': 'telefon neřekl, jestli má appka oprávnění k Health Connectu — nevíme',
+      'fgs_not_running': 'neběží služba na popředí',
+      'watchdog_fired_recently': 'vystřelila pojistka mrtvého muže (sběr se prokazatelně zastavil)',
+      'watchdog_not_armed': 'není nasazená pojistka mrtvého muže'
+    }.get(reason, reason) }}</li>
+    {% endfor %}
+  </ul>
+  {% elif p.state == 'ok' %}
+  <p class="chart-note">Žádný nález. Sběr běží, telefon se hlásí, oprávnění jsou v pořádku.</p>
+  {% else %}
+  {#- ⛔ Prázdný seznam nálezů u NE-ok stavu se nesmí číst jako klid. Když
+      nemáme co vypsat, řekne se přesně to — a ne „vše v pořádku". -#}
+  <p class="chart-note">❔ Žádný konkrétní nález, ale stav <strong>není</strong> potvrzeně v pořádku — dohled radši přizná „nevíme“, než aby ukázal zelenou nad chybějícím podkladem.</p>
+  {% endif %}
+
+  <div class="card-grid compact">
+    <article class="metric-card">
+      <header class="metric-heading"><span class="metric-label">📡 Tečou data?</span>{{ help_bubble('Tečou data', 'Kdy dorazila na server poslední CGM hodnota. Servery mohou mít vlastní poller (Dexcom Share / LibreLinkUp), takže „tečou data“ NEznamená „telefon žije“ — proto je vedle toho tep.') }}</header>
+      <code class="metric-code">cgm.last_at</code>
+      <strong class="metric-value">{{ age_text(p.cgm.age_seconds) }}</strong>
+      <span class="chart-note">{% if p.cgm.last_at %}{{ local_time(p.cgm.last_at) }} · {% endif %}zdroj: {{ p.heartbeat.cgm_source or p.cgm.source or '—' }}{% if p.heartbeat.cgm_source_connected is defined %} · {{ flag(p.heartbeat.cgm_source_connected, 'připojený', 'odpojený') }}{% endif %}</span>
+    </article>
+
+    <article class="metric-card">
+      <header class="metric-heading"><span class="metric-label">💓 Běží monitoring?</span>{{ help_bubble('Běží monitoring', 'Tep posílá mobil sám. Jeho NEPŘÍTOMNOST je informace — telefon bez sítě, se zabitou službou nebo vypnutý se nemá jak ozvat.') }}</header>
+      <code class="metric-code">heartbeat.received_at</code>
+      <strong class="metric-value">{{ age_text(p.heartbeat.age_seconds) }}</strong>
+      <span class="chart-note">
+        {%- if p.heartbeat.last_at %}{{ local_time(p.heartbeat.last_at) }} · {% endif -%}
+        {#- ⛔ TADY BYLA VADA: bez tepu backend klíče `monitoring_enabled` /
+            `fgs_running` vůbec neposílá, Jinja podstrčí Undefined (falsy) a
+            stránka pod prázdným časem tvrdila červeně „VYPNUTO uživatelem" a
+            „služba neběží". Mlčící telefon o sobě z definice NIC neřekne —
+            tvrdit „vypnuto" je stejná chyba jako zelená fajfka nad nulou dat,
+            jen otočená. -#}
+        {% if not p.heartbeat.supported %}
+        ❔ <strong>nevíme, jestli monitoring běží</strong> — telefon se nikdy neozval, takže o sobě nic neřekl. To <em>není</em> „vypnuto“ a <em>není</em> „v pořádku“.
+        {% else %}
+        {{ flag(p.heartbeat.monitoring_enabled, 'zapnuto', 'VYPNUTO uživatelem', 'nevíme, jestli je sledování zapnuté') }}
+        {{ flag(p.heartbeat.fgs_running, 'služba běží', 'služba neběží', 'nevíme, jestli služba běží') }}
+        {% endif %}
+      </span>
+    </article>
+
+    <article class="metric-card">
+      <header class="metric-heading"><span class="metric-label">🌙 Noc</span>{{ help_bubble('Noc', 'Největší souvislý úsek bez CGM hodnoty mezi 22:00 a 08:00 místního času. Počítá se i díra na začátku a na konci okna — noc bez jediného měření by jinak vypadala zdravěji než noc s jedním výpadkem.') }}</header>
+      <code class="metric-code">cgm.night_max_gap_seconds</code>
+      {% if p.cgm.night_max_gap_seconds is not none %}
+      <strong class="metric-value">{{ dur(p.cgm.night_max_gap_seconds) }}</strong>
+      <span class="chart-note">pokrytí {{ p.cgm.night_coverage_pct if p.cgm.night_coverage_pct is not none else '❔' }} % · {{ p.cgm.night_readings }} měření</span>
+      {% else %}
+      {#- ⛔ „— h — min" nad prázdnou nocí vypadá jako změřená nula. -#}
+      <strong class="metric-value">❔ nevíme</strong>
+      <span class="chart-note">ze senzoru nikdy nic nedorazilo — noc nemáme z čeho spočítat</span>
+      {% endif %}
+    </article>
+
+    <article class="metric-card">
+      <header class="metric-heading"><span class="metric-label">🛟 Pojistka mrtvého muže</span>{{ help_bubble('Pojistka mrtvého muže', 'Systémový budík (AlarmManager) mimo aplikaci. Každý doběhlý cyklus ho odsune o 45 minut; když cyklus nedoběhne, budík vystřelí a řekne to uživateli. „Vystřelila“ = sběr se prokazatelně zastavil.') }}</header>
+      <code class="metric-code">watchdog.armed_for</code>
+      {#- „—" u pojistky znamenalo DVĚ různé věci: „víme, že není nasazená"
+          (telefon se ozval a budík nemá) vs. „nevíme" (telefon mlčí). Stejný
+          znak pro obojí = tři stavy splynuly ve dva. -#}
+      {% if not p.heartbeat.supported %}
+      <strong class="metric-value">❔ nevíme</strong>
+      <span class="chart-note">telefon se nikdy neozval — o pojistce nemáme žádný údaj</span>
+      {% elif p.watchdog.armed_for %}
+      <strong class="metric-value">{{ until_text(seconds_between(p.watchdog.armed_for, source.as_of)) }}</strong>
+      <span class="chart-note">nasazená do {{ local_time(p.watchdog.armed_for) }} · naposledy vystřelila: {{ local_time(p.watchdog.last_fired_at) }}{% if p.watchdog.fired_count %} · celkem {{ p.watchdog.fired_count }}×{% endif %}</span>
+      {% elif p.heartbeat.monitoring_enabled %}
+      <strong class="metric-value">⛔ nenasazená</strong>
+      <span class="chart-note">telefon hlásí zapnuté sledování a budík nemá nasazený — poslední záchranná síť chybí · naposledy vystřelila: {{ local_time(p.watchdog.last_fired_at) }}{% if p.watchdog.fired_count %} · celkem {{ p.watchdog.fired_count }}×{% endif %}</span>
+      {% else %}
+      {#- ⚠️ Telefon se sice ozval, ale ZAPNUTÉ sledování nepotvrdil. Prázdné
+          `armed_for` pak stejně dobře znamená „budík není potřeba" nebo
+          „starší APK to nehlásí" jako „chybí záchranná síť" — a tvrdit ⛔ nad
+          tím by byla táž chyba jako „VYPNUTO uživatelem" nad prázdným tepem.
+          Přesně tuhle podmínku má i backend u důvodu `watchdog_not_armed`,
+          takže si obrazovka a poplach neodporují. -#}
+      <strong class="metric-value">❔ nevíme</strong>
+      <span class="chart-note">telefon nepotvrdil zapnuté sledování, takže o pojistce nemáme použitelný údaj{% if p.watchdog.last_fired_at %} · naposledy vystřelila: {{ local_time(p.watchdog.last_fired_at) }}{% endif %}{% if p.watchdog.fired_count %} · celkem {{ p.watchdog.fired_count }}×{% endif %}</span>
+      {% endif %}
+    </article>
+  </div>
+
+  <div class="section-title">
+    <div><p class="eyebrow">Oprávnění</p><h3>🔐 Zazvoní alarm vůbec?</h3></div>
+    {{ help_bubble('Oprávnění', 'Alarm, který Android umlčí, je alarm, který neexistuje. Bez notifikací nezazvoní nikdy; bez přesných budíků se nenasadí pojistka; s optimalizací baterie usne služba; bez přístupu k politice Nerušit může noční hypo alarm zůstat potichu.') }}
+  </div>
+  {#- ⛔ Když oprávnění neznáme, blok se dřív celý SCHOVAL — a schovaná sekce
+      se čte jako „nic k řešení". Nevíme ≠ v pořádku, takže se to musí říct
+      nahlas, ne vynechat. -#}
+  {% if p.permissions %}
+  <ul class="patient-perms">
+    <li>{{ flag(p.permissions.notifications, 'notifikace povolené', 'NOTIFIKACE ZAKÁZANÉ', 'nevíme, jestli smí notifikovat') }}</li>
+    <li>{{ flag(p.permissions.battery_unrestricted, 'baterie neškrtí', 'škrtí optimalizace baterie', 'nevíme, jestli baterie škrtí') }}</li>
+    <li>{{ flag(p.permissions.exact_alarms, 'přesné budíky povolené', 'přesné budíky zakázané', 'nevíme, jestli smí přesné budíky') }}</li>
+    <li>{{ flag(p.permissions.dnd_bypass_active, 'hypo alarm přebíjí Nerušit', 'Nerušit může hypo alarm umlčet', 'nevíme, jestli přebíjí Nerušit') }}</li>
+    <li>{{ flag(p.permissions.alarm_low_enabled, 'alarm nízké zapnutý', 'ALARM NÍZKÉ VYPNUTÝ', 'nevíme, jestli má alarm nízké zapnutý') }}</li>
+    {#- 🩺 2026-09-21 (C4): `hc_permissions_granted` z tepu (bool | None).
+        Netýká se alarmu (Health Connect nenese glykémii) — jen dat z hodinek
+        přes Health Connect. Starší backend klíč neposílá ⇒ macro ukáže ❔. -#}
+    <li>{{ flag(p.permissions.hc_permissions_granted, 'appka má oprávnění k Health Connectu', 'appka nemá oprávnění k Health Connectu (netýká se alarmu)', 'nevíme, jestli má appka oprávnění k Health Connectu') }}</li>
+  </ul>
+  {% else %}
+  <p class="chart-note">❔ <strong>Nevíme.</strong> Telefon se nikdy neozval, takže o oprávněních nemáme jediný údaj — ani že jsou v pořádku, ani že chybí. Dokud tep nedorazí, tahle otázka zůstává nezodpovězená.</p>
+  {% endif %}
+
+  {#
+    👁️ 2026-09-23 — KTERÉ ZDROJE SE U TOHOHLE ČLOVĚKA MAJÍ HLÁSIT (A HLÁSÍ SE?)
+
+    Backend posílá `p.sources` (`services/patient_sources_service`): per zdroj
+    TŘI stavy ✅ / 🔴 / ❔ (+ ⚪ „nečeká se") a KOTVU NA DATUM DAT, ⛔ ne na
+    `created_at`. Popisky žijí v `app/policy.py` (PATIENT_SOURCE_*), ⛔ ne tady.
+
+    ⚖️ SOUHLAS: `consent != 'granted'` ⇒ backend neposlal NIC (`items` je
+    null) a tady se řekne PROČ — ⛔ ne prázdná tabulka, která se čte jako
+    „nic k řešení".
+    ⛔ Starší backend klíč `sources` neposílá (`p.sources is undefined`) ⇒ ❔.
+    🪤 `p.sources['items']`, ⛔ ne `.items`: tečka v Jinja najde nejdřív METODU
+    `dict.items` a `for` pak spadne na „method is not iterable“.
+    ⛔ Tenhle blok NEVSTUPUJE do stavu pacienta ani do poplachu — inventář,
+    ne provoz. Odznaky tu ⛔ nejsou `status-badge` (dashboard.js z nich
+    nepočítá stav platformy).
+  #}
+  <div class="section-title">
+    <div><p class="eyebrow">Zdroje dat</p><h3>👁️ Které zdroje se mají hlásit</h3></div>
+    {{ help_bubble('Zdroje dat', 'Per pacient: které zdroje (Oura, Garmin, Dexcom, Libre, Syai, Health Connect) se u něj ČEKAJÍ a jestli se hlásí. Očekávání = token / spárování / záměr v appce / hlášení telefonu; bez pozitivní detekce rozhodují data z posledních 30 dnů. Kotva je DATUM DAT (čas měření), ⛔ ne čas vložení do databáze — u Oury se přiznaná náhrada „čas vložení“ vypisuje nahlas. U Garminu je kotva NEJSTARŠÍ ze známých metrik, takže kroky nemohou schovat mrtvý tep. Prahy: CGM 30 min, Garmin 3 h, Oura a Health Connect 72 h. ⚖️ Bez uděleného souhlasu third_party_integrations backend neposílá nic. ⛔ Nevstupuje do stavu pacienta ani do poplachu.') }}
+  </div>
+  {% if p.sources is undefined or p.sources is none %}
+  <p class="chart-note">❔ <strong>Nevíme.</strong> Backend blok očekávaných zdrojů neposlal (starší backend) — ⛔ není to „všechno v pořádku“.</p>
+  {% elif p.sources.consent != 'granted' %}
+  <p class="chart-note">{% if p.sources.consent == 'missing' %}⚖️ <strong>Bez souhlasu</strong> <code class="metric-code">third_party_integrations</code> — pacient neudělil (nebo odvolal) souhlas se zpracováním dat ze zdrojů třetích stran, ⛔ proto se tu stav zdrojů <strong>nezobrazuje</strong>. Není to porucha sběru; je to hranice, kterou si pacient nastavil.{% else %}❔ <strong>Souhlas se nepodařilo zjistit</strong> — dohled fail-closed nezobrazí nic (⛔ ne „všechno v pořádku“).{% endif %}</p>
+  {% elif not p.sources['items'] %}
+  <p class="chart-note">❔ Souhlas je, ale backend neposlal jediný řádek zdroje — sonda selhala. ⛔ Nevíme.</p>
+  {% else %}
+  <ul class="patient-perms patient-sources">
+    {% for s in p.sources['items'] %}
+      {% if s.state != 'not_expected' %}
+      {% set info = PATIENT_SOURCE_STATE_LABELS.get(s.state, ('❔', s.state, 'Stav bez známého překladu; ověřte kódový stav.')) %}
+      <li>
+        <span class="source-flag state-{{ s.state }}" title="{{ info[2] }}">{{ info[0] }} <strong>{{ PATIENT_SOURCE_LABELS.get(s.key, s.key) }}</strong> — {{ info[1] }}</span>
+        {%- if s.age_seconds is not none %} · data {{ age_text(s.age_seconds) }}{% if s.last_data_at %} ({{ local_time(s.last_data_at) }}){% endif %}{% if s.anchor %} · kotva: {{ PATIENT_SOURCE_ANCHOR_LABELS.get(s.anchor, s.anchor) }}{% endif %}{% endif %}
+        {%- if s.state == 'no_data' %} · připojeno, ⛔ nikdy nic nedorazilo{% endif %}
+        {%- if s.stale_metrics %} · ⏳ nechodí: {{ s.stale_metrics | join(', ') }}{% endif %}
+        {%- if s.expected is none and s.state == 'unknown' %} · bez pozitivní detekce a bez dat{% endif %}
+        {%- if s.note %} · <em>{{ s.note }}</em>{% endif %}
+        <code class="metric-code">sources[{{ s.key }}] · {{ s.detection }}</code>
+      </li>
+      {% endif %}
+    {% endfor %}
+  </ul>
+  {% if p.sources.not_expected %}
+  {# T1-28 (2026-09-29): u druhého CGM backend posílá `detection="other_cgm"` a poznámku „CGM = Dexcom (Libre se nečeká)" — řekne se nahlas PROČ. #}
+  {% set ne_notes = {} %}{% for s in p.sources['items'] %}{% if s.state == 'not_expected' and s.detection == 'other_cgm' and s.note %}{% set _ = ne_notes.update({s.key: s.note}) %}{% endif %}{% endfor %}
+  <p class="chart-note">⚪ Nečeká se (pacient zdroj nemá, řekl „nepoužívám“, používá jiné CGM, nebo data starší než 30 dní): {% for k in p.sources.not_expected %}{{ PATIENT_SOURCE_LABELS.get(k, k) }}{% if ne_notes.get(k) %} <em>({{ ne_notes.get(k) }})</em>{% endif %}{% if not loop.last %}, {% endif %}{% endfor %} — ⛔ není to porucha, jen se to nehlídá.</p>
+  {% endif %}
+  {% endif %}
+
+  {#
+    ⭐ 2026-09-02 — CO MÁ TENHLE ČLOVĚK NAINSTALOVANÉ A JE TO PROBLÉM?
+
+    Verdikt počítá `app/versions.py` (matice v datech), ⛔ ne šablona — aby
+    obrazovka a případný poplach nemohly říkat každý něco jiného.
+
+    ⛔ ČTYŘI STAVY: ✅ v pořádku · ⚠️ starší vydání — viz omezení ·
+    ⛔ známá závada — viz omezení · ❔ nevíme. (UX01, 26. 9. 2026: ⚠️ se dřív
+    jmenovalo „starší, ale funguje"; ⛔ známá závada přibyla.)
+    Chybějící verze ⛔ NESMÍ vypadat jako „v pořádku": telefon, který se nikdy
+    neozval, o sobě z definice nic neřekl — to není „stará verze" ani „✅".
+
+    ⛔ A tenhle blok NIC NEBLOKUJE ani nebarví stav platformy. Rozhodnutí 0.1
+    příručky 40: *alarm nesmí zmlknout kvůli číslu verze.*
+  #}
+  <div class="section-title">
+    <div><p class="eyebrow">Verze</p><h3>🔢 Co má nainstalované</h3></div>
+    {{ help_bubble('Verze', 'Verze appky chodí heartbeatem, tedy nejvýš 1× za 30 minut — po instalaci nového APK počítejte až s půlhodinou zpoždění, než se tu objeví. Verdikt se čte z matice kompatibility v admin-dashboard/app/versions.py; vysvětlení a historie kombinací jsou v docs/prirucka/40-VERZE-A-KOMPATIBILITA.md, kap. 3.2.') }}
+  </div>
+  {{ version_line('📱 Aplikace (APK)', 'app.version', p.app.version, app_version_verdict(p.app.version)) }}
+  {#- 📱 2026-09-24: druhá otázka vedle kompatibility — „potřebuje novou APK?"
+      ✅ má aktuální · ⚠️ starší, ale stačí (jen tady) · 🔴 starší, potřebuje
+      novou (⭐ jde i do HA, jednou) · ❔ nevíme (⛔ nikdy zelené). Nejnovější
+      APK se bere z backendu (`/system`), ⛔ ne z konstanty dohledu. -#}
+  {{ version_line('📦 Nejnovější vydané APK', 'backend.latest_app_version', latest_apk, app_update_verdict(p.app.version, latest_apk)) }}
+  {#- ⌚ 2026-09-07: verze widgetu je nově PER PACIENTA (migrace 0080).
+      Do té doby se tu kreslil GLOBÁLNÍ řádek z `sources.versions.widget`
+      s hodnotou natvrdo `none` — protože widget verzi neposílal vůbec.
+      ⚠️ Druhý argument je STÁŘÍ hlášení. ⛔ Nevynechávat: bez něj by
+      „1.17.0" znamenalo totéž po pěti minutách i po třech měsících.
+
+      ⚪ 2026-09-09 (rozbor wearables, D-12): pacient BEZ spárovaných hodinek
+      (`app.has_garmin` = false, backend 1.11.x+ podle `device_tokens`)
+      řádek ⛔ NEDOSTANE VŮBEC. Trvalé ❔ „hodinky se neozvaly“ nad člověkem,
+      který hodinky nikdy neměl, je trénink ignorovat ❔ — a tady nejde
+      o registr zdrojů, ale o inventář jednoho člověka. ⭐ `None` (starší
+      backend / selhaný dotaz) = nevíme ⇒ řádek se kreslí jako dosud, s ❔.
+      Musí to být `is sameas false`: `None` je taky falsy a smíchat je by
+      znamenalo skrýt řádek i tomu, o kom nic nevíme. -#}
+  {% if p.app.has_garmin is sameas false %}
+  {#- ⚪ bez hodinek: schválně NIC — ani šedý řádek (pravidlo projektu:
+      „nemám“ = mlčet, ne šedivě) -#}
+  {% else %}
+  {{ version_line('⌚ Garmin widget', 'app.widget_version', p.app.widget_version,
+                  widget_version_verdict(p.app.widget_version, p.app.widget_version_at)) }}
+  {% endif %}
+
+  <p class="chart-note">
+    {%- if p.app.os %}{{ p.app.os }}{% if p.app.os_sdk %} SDK {{ p.app.os_sdk }}{% endif %}{% else %}systém neznámý{% endif %}
+    {%- if p.heartbeat.last_error_code %} · poslední chyba <code class="metric-code">{{ p.heartbeat.last_error_code }}</code> ({{ local_time(p.heartbeat.last_error_at) }}){% endif %}
+    {%- if p.heartbeat.consecutive_failures %} · {{ p.heartbeat.consecutive_failures }}× chyba po sobě{% endif %}
+  </p>
+</section>
+{% endfor %}
+
+<section class="panel">
+  <div class="section-title"><div><p class="eyebrow">Soukromí</p><h2>🔒 Co se tu (ne)zobrazuje</h2></div></div>
+  <p>Na téhle stránce nejsou <strong>žádná zdravotní data</strong> — jen časová razítka, délky děr, počty a přepínače. Ze zdravotních tabulek se čtou jen <strong>časy</strong>: <code class="metric-code">glucose_readings.timestamp</code> a (od 23. 9. 2026, blok „Které zdroje se mají hlásit“, ⚖️ jen se souhlasem) časy posledních záznamů z tabulek Oury, Garminu a Health Connectu — ⛔ nikdy hodnota. Osoba je zastoupena stabilním štítkem <code class="metric-code">P-xxxxxx</code>, ne e-mailem, jménem ani interním ID.</p>
+  {#- ⚠️ 2026-09-18: věta „Klinické sekce dohledu k-anonymitu drží dál" PŘESTALA
+      BÝT PRAVDA — majitel rozhodl práh k≥5 sundat z CELÉHO dohledu a nahradit
+      ho anonymizací (vzorem právě téhle stránky). ⛔ Nechat ji tu by znamenalo,
+      že dohled lže o vlastní ochraně soukromí. -#}
+  <p class="chart-note">k≥5 se zde vědomě neuplatňuje: otázka „funguje TOMUHLE člověku hypo alarm?“ je z definice individuální a zprůměrovat ji přes pět lidí znamená ji nezodpovědět. ⭐ Od 18. 9. 2026 se k≥5 neuplatňuje ani v agregátních sekcích dohledu — ochranou je tam <strong>anonymizace</strong> (⛔ žádný identifikátor, jen distribuce), stejně jako tady. Rozsah sběru a jeho účel je popsaný v <code class="metric-code">docs/DOHLED-PACIENTA-2026-08-31.md</code> a patří do informovaného souhlasu.</p>
+</section>
+
+{% endif %}
+{% endblock %}
+
+<!-- EOF buffer for OneDrive integrity. -->
+<!-- .............................................. -->
+<!-- .............................................. -->

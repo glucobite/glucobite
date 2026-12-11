@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://glucobite.app/contracts/donation/v1/deleted.schema.json",
+  "title": "GlucoBite donation deleted.json (nahrobky)",
+  "description": "Zaznamy, ktere darce od minuleho balicku smazal (soft-delete). Fyzicky smazane radky poznat nejdou (meta.json deleted_coverage).",
+  "type": "array",
+  "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["identifier", "gb_table"],
+    "properties": {
+      "identifier": {"type": "string", "pattern": "^[0-9a-f]{32}$"},
+      "gb_table": {"enum": ["glucose_readings", "insulin_doses", "meal_events", "rescue_events", "sensor_sessions", "weight_readings", "hba1c_readings"]},
+      "deleted_date": {"type": ["integer", "null"]}
+    }
+  }
+}

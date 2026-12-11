@@ -1,0 +1,38 @@
+{% extends "base.html" %}{% from "macros.html" import source_state, empty_state, help_bubble %}
+{% block title %}Potraviny · GlucoBite Dohled{% endblock %}
+{% block content %}
+{#
+  ⭐ U7-7 (15. 10. 2026, BACKLOG „🧾 Zbytky B8" bod 2): co lidé hledají a nenajdou.
+  Data = `food_lookup_service.nenalezeno_prehled` (POTRAVINY-OFF) přes
+  `GET /api/internal/admin-dashboard/v1/foods/not-found?top=20`.
+  ⛔ Žádný člověk: jen EAN / normalizovaný dotaz, počty a DNY.
+  ⛔ Bez poplachů — stránka jen ukazuje.
+  DK11: chyba backendu ⇒ „nenačetlo se" (⛔ ne prázdná tabulka);
+        prázdná data ⇒ „zatím nic".
+#}
+<section class="page-heading"><p class="eyebrow">Databáze potravin · Open Food Facts</p><h1>Potraviny: co lidé nenajdou</h1><p>Sken čárového kódu nebo textové hledání, které nic nenašlo. Jen souhrn: EAN nebo dotaz, kolikrát, první a poslední den — žádný uživatel ani čas. Šedý sloupec „OFF neodpověděl" = Open Food Facts se nedalo zeptat (limit, výpadek) — ⛔ to není důkaz, že výrobek chybí. Vysoký podíl = škrtí nás limit OFF.</p></section>
+
+{% set foods=sources.foods %}{{ source_state(foods, 'Nenalezené potraviny') }}
+{% if foods.data is none or foods.state not in ['ok', 'stale'] %}
+{{ empty_state('unknown', 'Přehled se nenačetl', 'Backend přehled nevydal nebo neprošel kontrolou tvaru. Tabulky se ⛔ nezobrazují — prázdná tabulka by vypadala jako „nic nechybí".', 'GET /api/internal/admin-dashboard/v1/foods/not-found') }}
+{% else %}
+{% set d=foods.data %}{% set celkem=d.celkem or {} %}{% set vyskytu=d.nenalezeno_vyskytu or {} %}
+<p class="muted">Měří se od {{ d.od or '—' }} · skenů celkem {{ celkem.sken if celkem.sken is not none else '—' }} (nenalezeno {{ vyskytu.sken if vyskytu.sken is not none else '—' }}) · hledání celkem {{ celkem.hledani if celkem.hledani is not none else '—' }} (bez výsledku {{ vyskytu.hledani if vyskytu.hledani is not none else '—' }})</p>
+
+<section class="panel"><div class="section-title"><div><p class="eyebrow">Sken čárového kódu</p><h2>🏷️ EAN, které nikdo nenašel (top {{ d.sken | length }})</h2></div>{{ help_bubble('EAN bez výsledku', 'Platné čárové kódy (správná kontrolní číslice), ke kterým nebylo nic ani v naší cache, ani v Open Food Facts. Odkaz otevře výrobek na webu OFF — tam se dá doplnit.') }}</div>
+{% if d.sken %}<div class="study-table-wrap"><table class="study-table foods-table" id="foods-sken"><thead><tr><th scope="col">EAN</th><th scope="col">Kolikrát</th><th scope="col" class="muted">OFF neodpověděl</th><th scope="col">První den</th><th scope="col">Poslední den</th></tr></thead><tbody>
+{% for p in d.sken %}<tr><th scope="row"><a href="https://world.openfoodfacts.org/product/{{ p.ean | urlencode }}" target="_blank" rel="noopener noreferrer">{{ p.ean }}</a></th><td>{{ p.pocet }}</td><td class="muted">{{ p.off_neodpovedel }}</td><td>{{ p.prvni }}</td><td>{{ p.posledni }}</td></tr>{% endfor %}
+</tbody></table></div>{% else %}{{ empty_state('not_started', 'Zatím nic', 'Žádný sken zatím neskončil bez výsledku.') }}{% endif %}
+</section>
+
+<section class="panel"><div class="section-title"><div><p class="eyebrow">Textové hledání</p><h2>🔎 Dotazy bez výsledku (top {{ d.hledani | length }})</h2></div>{{ help_bubble('Dotaz bez výsledku', 'Normalizovaný text hledání (malá písmena, max. 60 znaků), které nevrátilo nic ani po doplnění z OFF a USDA. Dotazy s „@" nebo dlouhými čísly se neukládají vůbec.') }}</div>
+{% if d.hledani %}<div class="study-table-wrap"><table class="study-table foods-table" id="foods-hledani"><thead><tr><th scope="col">Dotaz</th><th scope="col">Kolikrát</th><th scope="col" class="muted">OFF neodpověděl</th><th scope="col">První den</th><th scope="col">Poslední den</th></tr></thead><tbody>
+{% for p in d.hledani %}<tr><th scope="row">{{ p.dotaz }}</th><td>{{ p.pocet }}</td><td class="muted">{{ p.off_neodpovedel }}</td><td>{{ p.prvni }}</td><td>{{ p.posledni }}</td></tr>{% endfor %}
+</tbody></table></div>{% else %}{{ empty_state('not_started', 'Zatím nic', 'Žádné hledání zatím neskončilo bez výsledku.') }}{% endif %}
+</section>
+{% endif %}
+{% endblock %}
+
+<!-- EOF buffer for OneDrive integrity. -->
+<!-- .............................................. -->
+<!-- .............................................. -->

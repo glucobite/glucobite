@@ -1,0 +1,406 @@
+diff -ruN a/android/build.gradle b/android/build.gradle
+--- a/android/build.gradle	2026-09-09 21:50:36.556045568 +0200
++++ b/android/build.gradle	2026-09-09 21:50:36.970045570 +0200
+@@ -2,6 +2,12 @@
+ version '1.2'
+ 
+ buildscript {
++    // ⚠️ GlucoBite: tenhle `buildscript` blok je upstream 13.3.1 beze změny.
++    // Verze KGP 1.9.22 tady je v praxi NEÚČINNÁ — Gradle řeší třídy parent-first
++    // a KGP už je na classpath ze `settings.gradle.kts` appky
++    // (`org.jetbrains.kotlin.android` 2.2.20). Stejný stav mají i first-party
++    // pluginy Flutteru po migraci (image_picker_android má tu 2.3.20 a staví
++    // se s appkou na 2.2.20). Nechávám beze změny = menší diff proti upstreamu.
+     ext.kotlin_version = '1.9.22'
+     repositories {
+         google()
+@@ -22,7 +28,34 @@
+ }
+ 
+ apply plugin: 'com.android.library'
+-apply plugin: 'kotlin-android'
++// ⭐ GlucoBite 2026-09-09 — migrace na „built-in Kotlin" (AGP 9+).
++//
++// PROČ: Upstream 13.3.1 tady aplikoval Kotlin Gradle Plugin (KGP) sám
++// (`kotlin-android`). Od Flutteru 3.44 to při buildu vypisuje
++// „WARNING: Your app uses the following plugins that apply Kotlin Gradle
++// Plugin (KGP): ... health ..." a v budoucí verzi Flutteru (plán: 3.50,
++// flutter/flutter#189235) a v AGP 10 to bude CHYBA buildu. Upstream to neřeší
++// (13.3.2 má stejný soubor, PR #518 zavřen nesloučený, issue #506 „not planned").
++//
++// CO SE ZMĚNILO (přesně podle
++// docs.flutter.dev/release/breaking-changes/migrate-to-built-in-kotlin/for-plugin-authors,
++// záložka „Legacy apply"):
++//   1) odstraněn řádek, který aplikoval `kotlin-android`,
++//   2) odstraněn blok `android.kotlinOptions { jvmTarget = '11' }`,
++//   3) přidán blok `kotlin.compilerOptions { jvmTarget = JVM_11 }` níže.
++//
++// KDO TEĎ PŘELOŽÍ KOTLIN: Flutter Gradle plugin (FlutterPluginUtils
++// .detectApplyingKotlinGradlePlugin) — každému pluginu, který KGP ve svém
++// build souboru NEdeklaruje, ho aplikuje sám (na AGP < 9 vždy, na AGP 9+ když
++// `android.builtInKotlin=false`); na AGP 9+ s built-in Kotlin ho překládá AGP.
++// Root `build.gradle.kts` appky má `subprojects { evaluationDependsOn(":app") }`,
++// takže se to stane DŘÍV, než se čte tenhle soubor → blok `kotlin {}` existuje.
++//
++// ⛔ NEMĚNÍ CHOVÁNÍ za běhu: jen kdo překládá Kotlin, ne co se překládá.
++//    Ochrana alarmů (try/catch + CoroutineExceptionHandler v .kt) je nedotčená.
++// 🪤 Nepiš sem komentář začínající slovy „apply plugin: 'kotlin-android'" na
++//    začátku řádku — Flutter detekuje KGP REGEXEM nad textem souboru
++//    (kgpRegexGroovy) a bral by to jako aplikaci KGP.
+ 
+ android {
+     compileSdk 36
+@@ -32,10 +65,6 @@
+         targetCompatibility JavaVersion.VERSION_11
+     }
+ 
+-    kotlinOptions {
+-        jvmTarget = '11'
+-    }
+-
+     sourceSets {
+         main.java.srcDirs += 'src/main/kotlin'
+     }
+@@ -50,6 +79,15 @@
+     namespace "cachet.plugins.health"
+ }
+ 
++// ⭐ GlucoBite: náhrada za `android.kotlinOptions { jvmTarget = '11' }` z upstreamu.
++// ⚠️ Zůstává JVM 11 (ne 17 z ukázky v dokumentaci) — stejná hodnota jako upstream
++// a jako `compileOptions` výše; KGP vyžaduje, aby si Java a Kotlin target seděly.
++kotlin {
++    compilerOptions {
++        jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_11
++    }
++}
++
+ dependencies {
+     def composeBom = platform('androidx.compose:compose-bom:2025.09.00')
+     implementation(composeBom)
+diff -ruN a/android/src/main/kotlin/cachet/plugins/health/GlucoBiteSafety.kt b/android/src/main/kotlin/cachet/plugins/health/GlucoBiteSafety.kt
+--- a/android/src/main/kotlin/cachet/plugins/health/GlucoBiteSafety.kt	1970-01-01 01:00:00.000000000 +0100
++++ b/android/src/main/kotlin/cachet/plugins/health/GlucoBiteSafety.kt	2026-09-09 21:50:36.876045569 +0200
+@@ -0,0 +1,84 @@
++package cachet.plugins.health
++
++import android.util.Log
++import io.flutter.plugin.common.MethodChannel.Result
++import kotlinx.coroutines.CoroutineExceptionHandler
++
++/*
++ * ⭐⭐ GLUCOBITE-FORK — tenhle soubor v upstreamu `health` NENÍ.
++ *
++ * PROČ EXISTUJE (2026-09-09):
++ *   Upstream (`health` 13.3.1) staví scope jako
++ *   `CoroutineScope(SupervisorJob() + Dispatchers.Main)` — ⛔ BEZ
++ *   `CoroutineExceptionHandler`. Každá výjimka, která uteče z těla
++ *   `scope.launch { … }`, tím pádem doputuje na `Thread.uncaughtExceptionHandler`
++ *   hlavního vlákna = ⛔ SMRT CELÉHO PROCESU. A v tom samém procesu běží
++ *   `BackgroundService` s hypo alarmy (manifest bez `android:process` —
++ *   ⛔ záměrně, viz docs/CLAUDE-KNOWLEDGE-GOTCHAS.md „Alarmová služba do
++ *   vlastního OS procesu — ZAMÍTNUTO").
++ *
++ * CO TU JE:
++ *   1. `glucoBiteCoroutineExceptionHandler` — POSLEDNÍ záchytná síť pro scope.
++ *      S `SupervisorJob` se neošetřená výjimka dítěte nepropaguje na rodiče,
++ *      ale předá se handleru z kontextu. Bez handleru → pád procesu.
++ *      S handlerem → zalogovat a žít dál. ⭐ Chytá i to, co upstream
++ *      `catch (e: Exception)` NEchytí (`Error`: NoSuchMethodError,
++ *      NoClassDefFoundError při nesouladu HC SDK, OutOfMemoryError…).
++ *      ⚠️ Cena: když se sem výjimka dostane, Flutter `result` už NIKDO
++ *      neodpoví → Dart Future visí (appka má na volání timeouty). Visící
++ *      Future je HORŠÍ než chyba, ale ⛔ NESROVNATELNĚ lepší než mrtvé alarmy.
++ *      Proto je handler jen síť; primární cesta je bod 2.
++ *   2. `safeReplyError` — odpověď Flutteru z `catch (e: Throwable)`, která
++ *      ⛔ sama nesmí vyhodit. `Result.error()` vyhazuje IllegalStateException
++ *      „Reply already submitted", když už se odpovědělo — a výjimka uvnitř
++ *      `catch` by šla rovnou do bodu 1 (přežije se, ale Dart by dostal nic).
++ *
++ * ⛔ CO TU NENÍ A NEBUDE: `Thread.setDefaultUncaughtExceptionHandler` se
++ *    spolknutím výjimky. Výjimka přichází na main thread přes
++ *    `Dispatchers.Main`; spolknout ji tam = mrtvý Looper = ANR, ne záchrana.
++ *
++ * 🪤 PŘI UPGRADU UPSTREAMU: tenhle soubor jen zkopíruj do nové verze
++ *    (package `cachet.plugins.health` musí zůstat). Návod:
++ *    mobile/third_party/health/README-GLUCOBITE-FORK.md
++ */
++
++/** Tag do logcatu — hledej `FLUTTER_HEALTH::GLUCOBITE`. */
++internal const val GLUCOBITE_TAG = "FLUTTER_HEALTH::GLUCOBITE"
++
++/** Kód chyby, který přijde do Dartu jako `PlatformException.code`. */
++internal const val GLUCOBITE_ERROR_CODE = "HEALTH_CONNECT_NATIVE"
++
++/**
++ * ⭐ Záchytná síť scope. Loguje a NEPADÁ. Viz hlavičku souboru.
++ *
++ * Používá se v `HealthPlugin.onAttachedToEngine`:
++ * `CoroutineScope(SupervisorJob() + Dispatchers.Main + glucoBiteCoroutineExceptionHandler)`.
++ */
++internal val glucoBiteCoroutineExceptionHandler =
++        CoroutineExceptionHandler { _, throwable ->
++            Log.e(
++                    GLUCOBITE_TAG,
++                    "Uncaught exception in health plugin coroutine (process kept alive): " +
++                            "${throwable.javaClass.name}: ${throwable.message}"
++            )
++            Log.e(GLUCOBITE_TAG, throwable.stackTraceToString())
++        }
++
++/**
++ * ⭐ Odpoví Flutteru chybou a ⛔ nikdy sama nevyhodí.
++ *
++ * @param result Flutter callback, který má být zodpovězen
++ * @param where jméno operace do logu (např. "hasPermissions")
++ * @param e co se stalo
++ */
++internal fun safeReplyError(result: Result, where: String, e: Throwable) {
++    Log.e(GLUCOBITE_TAG, "$where failed: ${e.javaClass.name}: ${e.message}")
++    Log.e(GLUCOBITE_TAG, e.stackTraceToString())
++    try {
++        result.error(GLUCOBITE_ERROR_CODE, "$where: ${e.javaClass.simpleName}: ${e.message}", null)
++    } catch (replyError: Throwable) {
++        // Typicky IllegalStateException "Reply already submitted" — odpověď už
++        // odešla (nebo kanál umřel). Nemáme komu odpovídat; jen to zapíšeme.
++        Log.w(GLUCOBITE_TAG, "$where: could not deliver error to Flutter: ${replyError.message}")
++    }
++}
+diff -ruN a/android/src/main/kotlin/cachet/plugins/health/HealthDataOperations.kt b/android/src/main/kotlin/cachet/plugins/health/HealthDataOperations.kt
+--- a/android/src/main/kotlin/cachet/plugins/health/HealthDataOperations.kt	2026-09-09 21:50:36.556045568 +0200
++++ b/android/src/main/kotlin/cachet/plugins/health/HealthDataOperations.kt	2026-09-09 21:50:36.898045569 +0200
+@@ -54,13 +54,20 @@
+             return
+         }
+ 
+-        scope.launch {
+-            result.success(
+-                    healthConnectClient
+-                            .permissionController
+-                            .getGrantedPermissions()
+-                            .containsAll(permList),
+-            )
++        // ⭐ GLUCOBITE-FORK: try/catch(Throwable). Upstream tu žádný neměl — a právě
++        // tahle cesta má hlášené pády (issues #72 „App crash on hasPermissions",
++        // #149; PR #508 otevřený). Bez try/catch = smrt procesu i s alarmy.
++        scope.launch {
++            try {
++                result.success(
++                        healthConnectClient
++                                .permissionController
++                                .getGrantedPermissions()
++                                .containsAll(permList),
++                )
++            } catch (e: Throwable) {
++                safeReplyError(result, "hasPermissions", e)
++            }
+         }
+     }
+ 
+@@ -89,9 +96,17 @@
+      * @param result Flutter result callback returning success status
+      */
+     fun revokePermissions(call: MethodCall, result: Result) {
+-        scope.launch {
+-            Log.i("FLUTTER_HEALTH", "Revoking all Health Connect permissions")
+-            healthConnectClient.permissionController.revokeAllPermissions()
++        // ⭐ GLUCOBITE-FORK: try/catch(Throwable). ⚠️ Tady se `result.success(true)`
++        // volá SYNCHRONNĚ pod launch (upstream chování, nemění se) → v catch se
++        // ⛔ NESMÍ odpovídat podruhé (IllegalStateException). Jen log.
++        scope.launch {
++            try {
++                Log.i("FLUTTER_HEALTH", "Revoking all Health Connect permissions")
++                healthConnectClient.permissionController.revokeAllPermissions()
++            } catch (e: Throwable) {
++                Log.e(GLUCOBITE_TAG, "revokePermissions failed: ${e.javaClass.name}: ${e.message}")
++                Log.e(GLUCOBITE_TAG, e.stackTraceToString())
++            }
+         }
+         result.success(true)
+     }
+@@ -104,12 +119,17 @@
+      * @param result Flutter result callback returning boolean availability status
+      */
+     fun isHealthDataHistoryAvailable(call: MethodCall, result: Result) {
++        // ⭐ GLUCOBITE-FORK: try/catch(Throwable), viz hasPermissions.
+         scope.launch {
+-            result.success(
+-                    healthConnectClient.features.getFeatureStatus(
+-                            HealthConnectFeatures.FEATURE_READ_HEALTH_DATA_HISTORY
+-                    ) == HealthConnectFeatures.FEATURE_STATUS_AVAILABLE
+-            )
++            try {
++                result.success(
++                        healthConnectClient.features.getFeatureStatus(
++                                HealthConnectFeatures.FEATURE_READ_HEALTH_DATA_HISTORY
++                        ) == HealthConnectFeatures.FEATURE_STATUS_AVAILABLE
++                )
++            } catch (e: Throwable) {
++                safeReplyError(result, "isHealthDataHistoryAvailable", e)
++            }
+         }
+     }
+ 
+@@ -121,13 +141,18 @@
+      * @param result Flutter result callback returning boolean authorization status
+      */
+     fun isHealthDataHistoryAuthorized(call: MethodCall, result: Result) {
++        // ⭐ GLUCOBITE-FORK: try/catch(Throwable), viz hasPermissions.
+         scope.launch {
+-            result.success(
+-                    healthConnectClient
+-                            .permissionController
+-                            .getGrantedPermissions()
+-                            .containsAll(listOf(PERMISSION_READ_HEALTH_DATA_HISTORY)),
+-            )
++            try {
++                result.success(
++                        healthConnectClient
++                                .permissionController
++                                .getGrantedPermissions()
++                                .containsAll(listOf(PERMISSION_READ_HEALTH_DATA_HISTORY)),
++                )
++            } catch (e: Throwable) {
++                safeReplyError(result, "isHealthDataHistoryAuthorized", e)
++            }
+         }
+     }
+ 
+@@ -139,12 +164,17 @@
+      * @param result Flutter result callback returning boolean availability status
+      */
+     fun isHealthDataInBackgroundAvailable(call: MethodCall, result: Result) {
++        // ⭐ GLUCOBITE-FORK: try/catch(Throwable), viz hasPermissions.
+         scope.launch {
+-            result.success(
+-                    healthConnectClient.features.getFeatureStatus(
+-                            HealthConnectFeatures.FEATURE_READ_HEALTH_DATA_IN_BACKGROUND
+-                    ) == HealthConnectFeatures.FEATURE_STATUS_AVAILABLE
+-            )
++            try {
++                result.success(
++                        healthConnectClient.features.getFeatureStatus(
++                                HealthConnectFeatures.FEATURE_READ_HEALTH_DATA_IN_BACKGROUND
++                        ) == HealthConnectFeatures.FEATURE_STATUS_AVAILABLE
++                )
++            } catch (e: Throwable) {
++                safeReplyError(result, "isHealthDataInBackgroundAvailable", e)
++            }
+         }
+     }
+ 
+@@ -156,13 +186,18 @@
+      * @param result Flutter result callback returning boolean authorization status
+      */
+     fun isHealthDataInBackgroundAuthorized(call: MethodCall, result: Result) {
++        // ⭐ GLUCOBITE-FORK: try/catch(Throwable), viz hasPermissions.
+         scope.launch {
+-            result.success(
+-                    healthConnectClient
+-                            .permissionController
+-                            .getGrantedPermissions()
+-                            .containsAll(listOf(PERMISSION_READ_HEALTH_DATA_IN_BACKGROUND)),
+-            )
++            try {
++                result.success(
++                        healthConnectClient
++                                .permissionController
++                                .getGrantedPermissions()
++                                .containsAll(listOf(PERMISSION_READ_HEALTH_DATA_IN_BACKGROUND)),
++                )
++            } catch (e: Throwable) {
++                safeReplyError(result, "isHealthDataInBackgroundAuthorized", e)
++            }
+         }
+     }
+ 
+@@ -174,12 +209,17 @@
+      * @param result Flutter result callback returning boolean availability status
+      */
+     fun isSkinTemperatureAvailable(call: MethodCall, result: Result) {
++        // ⭐ GLUCOBITE-FORK: try/catch(Throwable), viz hasPermissions.
+         scope.launch {
+-            result.success(
+-                    healthConnectClient.features.getFeatureStatus(
+-                            HealthConnectFeatures.FEATURE_SKIN_TEMPERATURE
+-                    ) == HealthConnectFeatures.FEATURE_STATUS_AVAILABLE
+-            )
++            try {
++                result.success(
++                        healthConnectClient.features.getFeatureStatus(
++                                HealthConnectFeatures.FEATURE_SKIN_TEMPERATURE
++                        ) == HealthConnectFeatures.FEATURE_STATUS_AVAILABLE
++                )
++            } catch (e: Throwable) {
++                safeReplyError(result, "isSkinTemperatureAvailable", e)
++            }
+         }
+     }
+ 
+diff -ruN a/android/src/main/kotlin/cachet/plugins/health/HealthDataReader.kt b/android/src/main/kotlin/cachet/plugins/health/HealthDataReader.kt
+--- a/android/src/main/kotlin/cachet/plugins/health/HealthDataReader.kt	2026-09-27 23:13:39.007718347 +0200
++++ b/android/src/main/kotlin/cachet/plugins/health/HealthDataReader.kt	2026-09-27 23:13:39.063718347 +0200
+@@ -125,13 +125,21 @@
+                     }
+                 }
+                 Handler(context.mainLooper).run { result.success(healthConnectData) }
+-            } catch (e: Exception) {
+-                Log.i(
+-                    "FLUTTER_HEALTH::ERROR",
+-                    "Unable to return $dataType due to the following exception:"
+-                )
+-                Log.e("FLUTTER_HEALTH::ERROR", Log.getStackTraceString(e))
+-                result.success(emptyList<Map<String, Any?>>()) // Return empty list instead of null
++            } catch (e: Throwable) {
++                // ⭐ GLUCOBITE-FORK (PA-P2, 2026-09-27): SELHÁNÍ ČTENÍ ≠ PRÁZDNÁ DATA.
++                // Upstream tu odpovídal ÚSPĚCHEM s prázdným seznamem ⇒ Dart nerozeznal
++                // „ten den nic nebylo" od „čtení spadlo" (HC restart, kvóta,
++                // SecurityException…). S tepem jako svědkem z toho pak odešlo
++                // „0 kroků" jako měření a den s částečným selháním se bral jako
++                // doplněný. Teď Dart dostane `PlatformException(HEALTH_CONNECT_NATIVE)`
++                // a převede ho na „neznámo" (`null` / readFailed) —
++                // `health_connect_service.dart` → `_readGroup`.
++                // ⚠️ Typ BEZ oprávnění dál vrací prázdný seznam (větev
++                // `authorizedTypeMap` výš) — to není selhání, to řeší Dart přes READ_STEPS.
++                // ⛔ Žádný nový `scope.launch` — brána G6 (každý launch má `try {`) beze změny.
++                // `Throwable` (ne jen `Exception`) = Dart dostane chybu i při `Error`,
++                // místo aby Future visel. `safeReplyError` sám nikdy nevyhodí.
++                safeReplyError(result, "getData($dataType)", e)
+             }
+         }
+     }
+diff -ruN a/android/src/main/kotlin/cachet/plugins/health/HealthPlugin.kt b/android/src/main/kotlin/cachet/plugins/health/HealthPlugin.kt
+--- a/android/src/main/kotlin/cachet/plugins/health/HealthPlugin.kt	2026-09-09 21:50:36.556045568 +0200
++++ b/android/src/main/kotlin/cachet/plugins/health/HealthPlugin.kt	2026-09-09 21:50:36.854045569 +0200
+@@ -62,7 +62,11 @@
+     override fun onAttachedToEngine(
+             @NonNull flutterPluginBinding: FlutterPlugin.FlutterPluginBinding
+     ) {
+-        scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
++        // ⭐ GLUCOBITE-FORK: + CoroutineExceptionHandler. Upstream ho nemá, takže
++        // výjimka z kteréhokoli `scope.launch` = pád celého procesu (i alarmů).
++        // Handler je POSLEDNÍ síť; primární ochrana jsou try/catch v tělech
++        // launch (HealthDataOperations.kt). Detail: GlucoBiteSafety.kt.
++        scope = CoroutineScope(SupervisorJob() + Dispatchers.Main + glucoBiteCoroutineExceptionHandler)
+         channel = MethodChannel(flutterPluginBinding.binaryMessenger, CHANNEL_NAME)
+         channel?.setMethodCallHandler(this)
+         context = flutterPluginBinding.applicationContext
+diff -ruN a/pubspec.yaml b/pubspec.yaml
+--- a/pubspec.yaml	2026-09-09 21:50:36.559045568 +0200
++++ b/pubspec.yaml	2026-09-09 21:50:36.980045570 +0200
+@@ -4,8 +4,14 @@
+ homepage: https://github.com/carp-dk/carp-health-flutter
+ 
+ environment:
+-  sdk: ">=3.8.0 <4.0.0"
+-  flutter: ">=3.6.0"
++  # ⭐ GlucoBite 2026-09-09: upstream má `sdk: ">=3.8.0 <4.0.0"` + `flutter: ">=3.6.0"`.
++  # Zvednuto podle návodu Flutteru pro migraci pluginu na built-in Kotlin
++  # (android/build.gradle už neaplikuje `kotlin-android`; Kotlin mu překládá
++  # Flutter tool >= 3.44, resp. AGP 9+). Na starším Flutteru by se Kotlin forku
++  # NEPŘELOŽIL — tohle to zastaví hned u `flutter pub get` s jasnou hláškou,
++  # místo záhadné chyby uprostřed Gradle. Flutter 3.44 = Dart 3.12.2.
++  sdk: ^3.12.0
++  flutter: ">=3.44.0"
+ 
+ dependencies:
+   flutter:

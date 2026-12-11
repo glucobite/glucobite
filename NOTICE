@@ -1,0 +1,29 @@
+GlucoBite
+=========
+
+Copyright (c) 2026 GlucoBite contributors
+
+SPDX-License-Identifier: AGPL-3.0-or-later
+Code: GNU Affero General Public License v3.0 or later - full text in LICENSE.
+Documentation and screenshots: CC-BY-SA-4.0 - LICENSES/CC-BY-SA-4.0.txt.
+API contracts and sample data: CC0-1.0 - LICENSES/CC0-1.0.txt.
+Licence overview and reasons: LICENSE-PLAN.md.
+
+GlucoBite is an application in development. You build it and use it at your own risk.
+
+This product includes or is derived from third-party works, each under its own licence.
+The full list, with copyright lines and licence names, is in THIRD_PARTY_NOTICES.md.
+In short:
+  - OpenAPS oref0 (MIT) - insulin activity curve (IOB)
+  - pydexcom (MIT) - Dexcom Share request flow
+  - health 13.3.1 Flutter plugin (MIT, modified) - mobile/third_party/health/
+  - Chart.js 4.4.0 and chartjs-plugin-annotation 3.0.1 (MIT) - backend/static/vendor/
+  - Hanken Grotesk font (SIL Open Font License 1.1) - mobile/assets/fonts/
+  - nvplib / nov-open-reader (Apache-2.0) - NovoPen reading library and test capture
+  - flutter_zxing (MIT) with zxing-cpp (Apache-2.0) and zint parts (BSD-3-Clause) - barcode scanner
+  - BLS 4.0 food data, Max Rubner-Institut (CC BY 4.0) - backend/services/data_bls/
+  - Open Food Facts (ODbL 1.0) - queried at runtime
+
+The names "GlucoBite", the logo and the app icon are not licensed under the code licence.
+See TRADEMARK.md. Names of sensor, pen and watch vendors are trademarks of their owners
+and are used only to describe compatibility.

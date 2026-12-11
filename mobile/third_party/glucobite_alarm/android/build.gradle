@@ -1,0 +1,19 @@
+// GlucoBite: vlastni prehravac alarmu (1.50.0). Java, bez Kotlin pluginu (KGP past) a bez zavislosti.
+group 'com.glucobite.alarm'
+version '1.0'
+
+apply plugin: 'com.android.library'
+
+android {
+    namespace 'com.glucobite.alarm'
+    compileSdk 36
+
+    defaultConfig {
+        minSdk 26
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}

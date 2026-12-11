@@ -1,0 +1,6 @@
+# Vlastni kopie vzoru a tajemstvi na TVEM serveru - nikdy do gitu (deploy/README.md).
+docker-compose.yml
+docker-compose.yml.bak-*
+nginx.conf
+nginx/public/assetlinks.json
+dohled-secrets/
